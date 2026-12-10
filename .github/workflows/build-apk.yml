@@ -20,28 +20,81 @@ jobs:
       - name: Scaffold Android v2 project if missing
         run: flutter create --platforms=android --org com.example.swipefilecleaner .
 
-      - name: Force compileSdk and targetSdk to 36 across Gradle files
+      - name: Force compileSdk and targetSdk to 36 for all modules
         run: |
           python3 -c '
-          import pathlib, re
+          import pathlib
 
-          for p in pathlib.Path("android").rglob("build.gradle*"):
-              txt = p.read_text(errors="ignore")
-              orig = txt
-              txt = re.sub(r"compileSdk\s*=\s*[^\n\r]+", "compileSdk = 36", txt)
-              txt = re.sub(r"compileSdk\s*\([^\n\r)]+\)", "compileSdk(36)", txt)
-              txt = re.sub(r"compileSdkVersion\s+[^\n\r]+", "compileSdkVersion 36", txt)
-              txt = re.sub(r"targetSdk\s*=\s*[^\n\r]+", "targetSdk = 36", txt)
-              txt = re.sub(r"targetSdk\s*\([^\n\r)]+\)", "targetSdk(36)", txt)
-              txt = re.sub(r"targetSdkVersion\s+[^\n\r]+", "targetSdkVersion 36", txt)
-              if txt != orig:
-                  p.write_text(txt)
-                  print("MODIFIED:", p)
-              if p.name.startswith("build.gradle"):
-                  print("--- FILE:", p)
-                  for idx, line in enumerate(p.read_text(errors="ignore").splitlines(), 1):
-                      if "sdk" in line.lower() or "compile" in line.lower() or "target" in line.lower():
-                          print(f"  {idx}: {line}")
+          app_kts = pathlib.Path("android/app/build.gradle.kts")
+          if app_kts.exists():
+              text = app_kts.read_text()
+              lines = []
+              for line in text.splitlines():
+                  s = line.strip()
+                  pad = line[:len(line) - len(line.lstrip())]
+                  if s.startswith("compileSdk"):
+                      lines.append(f"{pad}compileSdk = 36")
+                  elif s.startswith("targetSdk"):
+                      lines.append(f"{pad}targetSdk = 36")
+                  else:
+                      lines.append(line)
+              app_kts.write_text("\n".join(lines) + "\n")
+              print("Updated android/app/build.gradle.kts")
+
+          app_gro = pathlib.Path("android/app/build.gradle")
+          if app_gro.exists():
+              text = app_gro.read_text()
+              lines = []
+              for line in text.splitlines():
+                  s = line.strip()
+                  pad = line[:len(line) - len(line.lstrip())]
+                  if s.startswith("compileSdkVersion"):
+                      lines.append(f"{pad}compileSdkVersion 36")
+                  elif s.startswith("targetSdkVersion"):
+                      lines.append(f"{pad}targetSdkVersion 36")
+                  else:
+                      lines.append(line)
+              app_gro.write_text("\n".join(lines) + "\n")
+              print("Updated android/app/build.gradle")
+
+          root_kts = pathlib.Path("android/build.gradle.kts")
+          if root_kts.exists():
+              hook = """
+          subprojects {
+              afterEvaluate {
+                  val extObj = extensions.findByName("android")
+                  if (extObj != null) {
+                      try {
+                          val method = extObj.javaClass.getMethod("compileSdk", Int::class.javaPrimitiveType)
+                          method.invoke(extObj, 36)
+                      } catch (_: Exception) {
+                          try {
+                              val prop = extObj.javaClass.getMethod("setCompileSdk", Int::class.javaObjectType)
+                              prop.invoke(extObj, 36)
+                          } catch (_: Exception) {}
+                      }
+                  }
+              }
+          }
+          """
+              if "subprojects" not in root_kts.read_text():
+                  root_kts.write_text(root_kts.read_text() + "\n" + hook)
+                  print("Added subprojects hook to android/build.gradle.kts")
+
+          root_gro = pathlib.Path("android/build.gradle")
+          if root_gro.exists():
+              hook = """
+          subprojects {
+              afterEvaluate {
+                  if (project.hasProperty("android")) {
+                      project.android.compileSdkVersion 36
+                  }
+              }
+          }
+          """
+              if "subprojects" not in root_gro.read_text():
+                  root_gro.write_text(root_gro.read_text() + "\n" + hook)
+                  print("Added subprojects hook to android/build.gradle")
           '
 
       - name: Apply custom AndroidManifest with All Files Access
