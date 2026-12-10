@@ -38,11 +38,11 @@ jobs:
           if root_kts.exists():
               hook = """
           subprojects {
-              afterEvaluate {
+              try {
                   extensions.findByType(com.android.build.gradle.BaseExtension::class.java)?.apply {
                       compileSdkVersion(36)
                   }
-              }
+              } catch (_: Exception) {}
           }
           """
               if "BaseExtension" not in root_kts.read_text():
@@ -52,11 +52,11 @@ jobs:
           if root_gro.exists():
               hook = """
           subprojects {
-              afterEvaluate {
+              try {
                   if (project.hasProperty("android")) {
                       project.android.compileSdkVersion 36
                   }
-              }
+              } catch (ignored) {}
           }
           """
               if "subprojects" not in root_gro.read_text():
