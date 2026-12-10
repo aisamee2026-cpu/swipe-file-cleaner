@@ -31,11 +31,13 @@ jobs:
           for p in [pathlib.Path("android/app/build.gradle.kts"), pathlib.Path("android/app/build.gradle")]:
               if p.exists():
                   txt = p.read_text()
-                  txt = re.sub(r"compileSdk\s*=\s*[^\n\r]+", "compileSdk = 36", txt)
-                  txt = re.sub(r"compileSdkVersion\s+[^\n\r]+", "compileSdkVersion 36", txt)
-                  txt = re.sub(r"targetSdk\s*=\s*[^\n\r]+", "targetSdk = 36", txt)
-                  txt = re.sub(r"targetSdkVersion\s+[^\n\r]+", "targetSdkVersion 36", txt)
+                  txt = re.sub(r"compileSdk\s*=\s*.*", "compileSdk = 36", txt)
+                  txt = re.sub(r"compileSdkVersion\s+.*", "compileSdkVersion 36", txt)
+                  txt = re.sub(r"targetSdk\s*=\s*.*", "targetSdk = 36", txt)
+                  txt = re.sub(r"targetSdkVersion\s+.*", "targetSdkVersion 36", txt)
                   p.write_text(txt)
+                  print("=== UPDATED:", p)
+                  print(txt[:1500])
           '
 
       - name: Apply custom AndroidManifest with All Files Access
