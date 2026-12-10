@@ -20,18 +20,12 @@ jobs:
       - name: Scaffold Android v2 project if missing
         run: flutter create --platforms=android --org com.example.swipefilecleaner .
 
-      - name: Pin file_picker to compatible version if needed
+      - name: Install Android SDK platform 36
         run: |
-          python3 -c '
-          import pathlib, re
-          p = pathlib.Path("pubspec.yaml")
-          if p.exists():
-              txt = p.read_text()
-              txt = re.sub(r"file_picker:\s*\^?[0-9.]+", "file_picker: ^8.1.7", txt)
-              p.write_text(txt)
-          '
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platforms;android-36" "build-tools;35.0.0"
 
-      - name: Set compileSdk and targetSdk to 36
+      - name: Force compileSdk 36 on app and all plugin subprojects
         run: |
           python3 -c '
           import pathlib, re
@@ -44,6 +38,34 @@ jobs:
                   txt = re.sub(r"targetSdk\s*=\s*.*", "targetSdk = 36", txt)
                   txt = re.sub(r"targetSdkVersion\s+.*", "targetSdkVersion 36", txt)
                   p.write_text(txt)
+
+          root_kts = pathlib.Path("android/build.gradle.kts")
+          if root_kts.exists():
+              hook = """
+          subprojects {
+              afterEvaluate {
+                  extensions.findByType(com.android.build.gradle.BaseExtension::class.java)?.apply {
+                      compileSdkVersion(36)
+                  }
+              }
+          }
+          """
+              if "BaseExtension" not in root_kts.read_text():
+                  root_kts.write_text(root_kts.read_text() + "\n" + hook)
+
+          root_gro = pathlib.Path("android/build.gradle")
+          if root_gro.exists():
+              hook = """
+          subprojects {
+              afterEvaluate {
+                  if (project.hasProperty("android")) {
+                      project.android.compileSdkVersion 36
+                  }
+              }
+          }
+          """
+              if "subprojects" not in root_gro.read_text():
+                  root_gro.write_text(root_gro.read_text() + "\n" + hook)
           '
 
       - name: Apply custom AndroidManifest with All Files Access
