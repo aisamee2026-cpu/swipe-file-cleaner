@@ -20,24 +20,28 @@ jobs:
       - name: Scaffold Android v2 project if missing
         run: flutter create --platforms=android --org com.example.swipefilecleaner .
 
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Force compileSdk and targetSdk to 36
+      - name: Force compileSdk and targetSdk to 36 across Gradle files
         run: |
           python3 -c '
           import pathlib, re
 
-          for p in [pathlib.Path("android/app/build.gradle.kts"), pathlib.Path("android/app/build.gradle")]:
-              if p.exists():
-                  txt = p.read_text()
-                  txt = re.sub(r"compileSdk\s*=\s*.*", "compileSdk = 36", txt)
-                  txt = re.sub(r"compileSdkVersion\s+.*", "compileSdkVersion 36", txt)
-                  txt = re.sub(r"targetSdk\s*=\s*.*", "targetSdk = 36", txt)
-                  txt = re.sub(r"targetSdkVersion\s+.*", "targetSdkVersion 36", txt)
+          for p in pathlib.Path("android").rglob("build.gradle*"):
+              txt = p.read_text(errors="ignore")
+              orig = txt
+              txt = re.sub(r"compileSdk\s*=\s*[^\n\r]+", "compileSdk = 36", txt)
+              txt = re.sub(r"compileSdk\s*\([^\n\r)]+\)", "compileSdk(36)", txt)
+              txt = re.sub(r"compileSdkVersion\s+[^\n\r]+", "compileSdkVersion 36", txt)
+              txt = re.sub(r"targetSdk\s*=\s*[^\n\r]+", "targetSdk = 36", txt)
+              txt = re.sub(r"targetSdk\s*\([^\n\r)]+\)", "targetSdk(36)", txt)
+              txt = re.sub(r"targetSdkVersion\s+[^\n\r]+", "targetSdkVersion 36", txt)
+              if txt != orig:
                   p.write_text(txt)
-                  print("=== UPDATED:", p)
-                  print(txt[:1500])
+                  print("MODIFIED:", p)
+              if p.name.startswith("build.gradle"):
+                  print("--- FILE:", p)
+                  for idx, line in enumerate(p.read_text(errors="ignore").splitlines(), 1):
+                      if "sdk" in line.lower() or "compile" in line.lower() or "target" in line.lower():
+                          print(f"  {idx}: {line}")
           '
 
       - name: Apply custom AndroidManifest with All Files Access
@@ -76,6 +80,11 @@ jobs:
               </application>
           </manifest>
           EOF
+
+      - name: Clean and get dependencies
+        run: |
+          flutter clean
+          flutter pub get
 
       - name: Build release APK
         run: flutter build apk --release
