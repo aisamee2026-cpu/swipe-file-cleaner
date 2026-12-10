@@ -20,11 +20,17 @@ jobs:
       - name: Scaffold Android v2 project if missing
         run: flutter create --platforms=android --org com.example.swipefilecleaner .
 
-      - name: Force compileSdk 36 on app and all plugin subprojects
+      - name: Clean and get dependencies
+        run: |
+          flutter clean
+          flutter pub get
+
+      - name: Patch pub-cache file_picker and app/root Gradle files to SDK 36
         run: |
           python3 -c '
           import pathlib, re
 
+          # 1. Patch app/build.gradle.kts or build.gradle
           for p in [pathlib.Path("android/app/build.gradle.kts"), pathlib.Path("android/app/build.gradle")]:
               if p.exists():
                   txt = p.read_text()
@@ -34,33 +40,36 @@ jobs:
                   txt = re.sub(r"targetSdkVersion\s+.*", "targetSdkVersion 36", txt)
                   p.write_text(txt)
 
+          # 2. Patch cached file_picker android build files if compileSdk 34 is hardcoded
+          pub_cache = pathlib.Path.home() / ".pub-cache" / "hosted"
+          if pub_cache.exists():
+              for gf in pub_cache.rglob("*file_picker*/android/**/build.gradle*"):
+                  txt = gf.read_text(errors="ignore")
+                  new_txt = re.sub(r"compileSdk\s*=\s*3[0-5]", "compileSdk = 36", txt)
+                  new_txt = re.sub(r"compileSdkVersion\s+3[0-5]", "compileSdkVersion 36", new_txt)
+                  if new_txt != txt:
+                      gf.write_text(new_txt)
+                      print("Patched:", gf)
+
+          # 3. Add beforeProject / plugin hook in root build.gradle.kts
           root_kts = pathlib.Path("android/build.gradle.kts")
           if root_kts.exists():
               hook = """
-          subprojects {
-              try {
-                  extensions.findByType(com.android.build.gradle.BaseExtension::class.java)?.apply {
-                      compileSdkVersion(36)
+          gradle.beforeProject {
+              plugins.withId("com.android.library") {
+                  extensions.findByType(com.android.build.api.dsl.LibraryExtension::class.java)?.apply {
+                      compileSdk = 36
                   }
-              } catch (_: Exception) {}
+              }
+              plugins.withId("com.android.application") {
+                  extensions.findByType(com.android.build.api.dsl.ApplicationExtension::class.java)?.apply {
+                      compileSdk = 36
+                  }
+              }
           }
           """
-              if "BaseExtension" not in root_kts.read_text():
+              if "LibraryExtension" not in root_kts.read_text():
                   root_kts.write_text(root_kts.read_text() + "\n" + hook)
-
-          root_gro = pathlib.Path("android/build.gradle")
-          if root_gro.exists():
-              hook = """
-          subprojects {
-              try {
-                  if (project.hasProperty("android")) {
-                      project.android.compileSdkVersion 36
-                  }
-              } catch (ignored) {}
-          }
-          """
-              if "subprojects" not in root_gro.read_text():
-                  root_gro.write_text(root_gro.read_text() + "\n" + hook)
           '
 
       - name: Apply custom AndroidManifest with All Files Access
@@ -99,11 +108,6 @@ jobs:
               </application>
           </manifest>
           EOF
-
-      - name: Clean and get dependencies
-        run: |
-          flutter clean
-          flutter pub get
 
       - name: Build release APK
         run: flutter build apk --release
