@@ -20,11 +20,6 @@ jobs:
       - name: Scaffold Android v2 project if missing
         run: flutter create --platforms=android --org com.example.swipefilecleaner .
 
-      - name: Install Android SDK platform 36
-        run: |
-          yes | sdkmanager --licenses >/dev/null 2>&1 || true
-          sdkmanager "platforms;android-36" "build-tools;35.0.0"
-
       - name: Force compileSdk 36 on app and all plugin subprojects
         run: |
           python3 -c '
