@@ -20,18 +20,23 @@ jobs:
       - name: Scaffold Android v2 project if missing
         run: flutter create --platforms=android --org com.example.swipefilecleaner .
 
-      - name: Set compileSdk and targetSdk to 36
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Force compileSdk and targetSdk to 36
         run: |
-          if [ -f android/app/build.gradle.kts ]; then
-            sed -i -E 's/compileSdk\s*=\s*[0-9]+/compileSdk = 36/g' android/app/build.gradle.kts
-            sed -i -E 's/targetSdk\s*=\s*[0-9]+/targetSdk = 36/g' android/app/build.gradle.kts
-          fi
-          if [ -f android/app/build.gradle ]; then
-            sed -i -E 's/compileSdkVersion\s+[0-9]+/compileSdkVersion 36/g' android/app/build.gradle
-            sed -i -E 's/compileSdk\s*=\s*[0-9]+/compileSdk = 36/g' android/app/build.gradle
-            sed -i -E 's/targetSdkVersion\s+[0-9]+/targetSdkVersion 36/g' android/app/build.gradle
-            sed -i -E 's/targetSdk\s*=\s*[0-9]+/targetSdk = 36/g' android/app/build.gradle
-          fi
+          python3 -c '
+          import pathlib, re
+
+          for p in [pathlib.Path("android/app/build.gradle.kts"), pathlib.Path("android/app/build.gradle")]:
+              if p.exists():
+                  txt = p.read_text()
+                  txt = re.sub(r"compileSdk\s*=\s*[^\s\)]+", "compileSdk = 36", txt)
+                  txt = re.sub(r"compileSdkVersion\s+[^\s]+", "compileSdkVersion 36", txt)
+                  txt = re.sub(r"targetSdk\s*=\s*[^\s\)]+", "targetSdk = 36", txt)
+                  txt = re.sub(r"targetSdkVersion\s+[^\s]+", "targetSdkVersion 36", txt)
+                  p.write_text(txt)
+          '
 
       - name: Apply custom AndroidManifest with All Files Access
         run: |
@@ -69,9 +74,6 @@ jobs:
               </application>
           </manifest>
           EOF
-
-      - name: Install dependencies
-        run: flutter pub get
 
       - name: Build release APK
         run: flutter build apk --release
