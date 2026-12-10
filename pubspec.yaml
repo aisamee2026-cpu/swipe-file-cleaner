@@ -1,0 +1,16 @@
+name: swipe_file_cleaner
+description: Swipe file cleaner for Android
+publish_to: "none"
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.3.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  permission_handler: ^11.3.1
+  file_picker: ^8.1.4
+
+flutter:
+  uses-material-design: true
