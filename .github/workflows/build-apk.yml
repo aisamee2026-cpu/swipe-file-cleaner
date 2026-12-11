@@ -32,7 +32,6 @@ jobs:
 
       - name: Create missing Android files
         run: |
-          # আপনার ফোল্ডারে থাকা AndroidManifest.xml মুছবে না, শুধু বাকি মিসিং ফাইলগুলো তৈরি করবে
           flutter create --platforms=android --org com.example.swipefilecleaner .
 
       - name: Force compileSdk 36 on app module
@@ -49,6 +48,22 @@ jobs:
                   p.write_text(txt)
           '
 
+      - name: Inject Permissions to AndroidManifest
+        run: |
+          python3 -c '
+          import pathlib
+          manifest_path = pathlib.Path("android/app/src/main/AndroidManifest.xml")
+          if manifest_path.exists():
+              txt = manifest_path.read_text()
+              # যদি MANAGE_EXTERNAL_STORAGE না থাকে, তবে যোগ করবে
+              if "MANAGE_EXTERNAL_STORAGE" not in txt:
+                  txt = txt.replace("<application", """<uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+                  <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+                  <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
+                  <application""")
+                  manifest_path.write_text(txt)
+          '
+
       - name: Flutter Pub Get
         run: flutter pub get
 
@@ -62,7 +77,6 @@ jobs:
           fi
           echo "Patching: $PICKER_DIR"
           BUILD_FILE="$PICKER_DIR/android/build.gradle"
-          # force compileSdk to 36
           sed -i 's/compileSdkVersion\s*[0-9]*/compileSdkVersion 36/g' "$BUILD_FILE"
           sed -i 's/compileSdk\s*[0-9]*/compileSdk 36/g' "$BUILD_FILE"
           echo "--- Result ---"
