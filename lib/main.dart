@@ -68,7 +68,7 @@ class _HomeScreenState extends State<HomeScreen> {
       isLoading = true;
     });
 
-    // অ্যান্ড্রয়েড ১১+ এর জন্য সরাসরি All Files Access পারমিশন রিকোয়েস্ট
+    // সরাসরি All Files Access পারমিশন রিকোয়েস্ট
     var status = await Permission.manageExternalStorage.request();
 
     if (status.isGranted) {
@@ -85,7 +85,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> loadRandomFiles() async {
     try {
       List<File> allFiles = [];
-      // কিছু ফোনে /storage/emulated/0/ কাজ না করলে অল্টারনেটিভ পাথ দেওয়া লাগে
+      // স্টোরেজ পাথ চেক
       Directory externalDir = Directory('/storage/emulated/0/');
 
       if (await externalDir.exists()) {
@@ -115,6 +115,12 @@ class _HomeScreenState extends State<HomeScreen> {
         isLoading = false;
       });
       debugPrint("File loading error: $e");
+      // এরর হলে স্ক্রিনে দেখাবে
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error reading files: $e')),
+        );
+      }
     }
   }
 
@@ -124,14 +130,21 @@ class _HomeScreenState extends State<HomeScreen> {
       barrierDismissible: false,
       builder: (context) => AlertDialog(
         title: const Text('Permission Required'),
-        content: const Text('This app needs "All Files Access" permission. Please enable it in the settings to use this app.'),
+        content: const Text('This app needs "All Files Access" permission.\n\nIf you cannot find the option, please check your phone settings under "Special App Access" or "Special Permissions".'),
         actions: [
           TextButton(
             onPressed: () {
               Navigator.pop(context);
-              openAppSettings(); // অ্যাপের সেটিংসে নিয়ে যাবে
+              openAppSettings(); // অ্যাপ সেটিংসে নিয়ে যাবে
             },
-            child: const Text('Open App Settings'),
+            child: const Text('Open Settings'),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              requestPermissionsAndLoadFiles(); // আবার ট্রাই করবে
+            },
+            child: const Text('Retry'),
           ),
         ],
       ),
