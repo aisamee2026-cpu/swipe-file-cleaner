@@ -68,7 +68,7 @@ class _HomeScreenState extends State<HomeScreen> {
       isLoading = true;
     });
 
-    // সরাসরি All Files Access পারমিশন রিকোয়েস্ট করা
+    // অ্যান্ড্রয়েড ১১+ এর জন্য সরাসরি All Files Access পারমিশন রিকোয়েস্ট
     var status = await Permission.manageExternalStorage.request();
 
     if (status.isGranted) {
@@ -77,7 +77,7 @@ class _HomeScreenState extends State<HomeScreen> {
       setState(() {
         isLoading = false;
       });
-      // যদি পারমিশন না থাকে, তবে ডায়ালগ দেখাবে
+      // পারমিশন না পেলে ডায়ালগ দেখাবে
       _showPermissionDialog();
     }
   }
@@ -85,6 +85,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> loadRandomFiles() async {
     try {
       List<File> allFiles = [];
+      // কিছু ফোনে /storage/emulated/0/ কাজ না করলে অল্টারনেটিভ পাথ দেওয়া লাগে
       Directory externalDir = Directory('/storage/emulated/0/');
 
       if (await externalDir.exists()) {
@@ -95,7 +96,6 @@ class _HomeScreenState extends State<HomeScreen> {
             if (!path.contains('/android/') &&
                 !path.contains('/data/') &&
                 !path.contains('/obb/')) {
-              // Keep করা ফাইল বাদ দেওয়া
               if (!keptFiles.contains(entity.path)) {
                 allFiles.add(entity);
               }
@@ -124,22 +124,14 @@ class _HomeScreenState extends State<HomeScreen> {
       barrierDismissible: false,
       builder: (context) => AlertDialog(
         title: const Text('Permission Required'),
-        content: const Text('This app needs "All Files Access" permission to scan and delete files. Please enable it in the settings.'),
+        content: const Text('This app needs "All Files Access" permission. Please enable it in the settings to use this app.'),
         actions: [
           TextButton(
             onPressed: () {
               Navigator.pop(context);
-              requestPermissionsAndLoadFiles(); // আবার চেষ্টা করবে
+              openAppSettings(); // অ্যাপের সেটিংসে নিয়ে যাবে
             },
-            child: const Text('Try Again'),
-          ),
-          TextButton(
-            onPressed: () async {
-              // অ্যান্ড্রয়েড সেটিংসে সরাসরি All Files Access পেজ ওপেন হবে
-              await openAppSettings();
-              Navigator.pop(context);
-            },
-            child: const Text('Open Settings'),
+            child: const Text('Open App Settings'),
           ),
         ],
       ),
@@ -248,11 +240,11 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Text('No files found. Please check permissions.', style: TextStyle(fontSize: 16)),
+                      const Text('No files found or permission denied.', style: TextStyle(fontSize: 16)),
                       const SizedBox(height: 20),
                       ElevatedButton(
                         onPressed: () => requestPermissionsAndLoadFiles(),
-                        child: const Text('Reload Files'),
+                        child: const Text('Grant Permission & Reload'),
                       ),
                     ],
                   ),
@@ -379,7 +371,7 @@ class _HomeScreenState extends State<HomeScreen> {
 }
 
 // ---------------------------------------------------------
-// Kept Files Screen
+// Kept Files Screen (আলাদা সেকশন)
 // ---------------------------------------------------------
 class KeptFilesScreen extends StatefulWidget {
   final List<String> keptPaths;
