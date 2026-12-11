@@ -283,7 +283,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             color: Colors.green,
                             alignment: Alignment.centerLeft,
                             padding: const EdgeInsets.only(left: 20),
-                            child: const Icon(Icons.keep, color: Colors.white, size: 40),
+                            child: const Icon(Icons.bookmark_add, color: Colors.white, size: 40),
                           ),
                           secondaryBackground: Container(
                             color: Colors.red,
