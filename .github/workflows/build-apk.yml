@@ -1,108 +1,79 @@
-name: Build Android APK
+name: Build Release APK
 
 on:
-  workflow_dispatch:
   push:
-    branches: [ "main" ]
+    branches: [ main ]
+  workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout code
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Flutter
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-36 build-tools;36.0.0'
+
+      - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          channel: "stable"
+          flutter-version: '3.27.4'
+          channel: stable
+          cache: true
 
-      - name: Scaffold Android v2 project if missing
-        run: flutter create --platforms=android --org com.example.swipefilecleaner .
-
-      - name: Clean and get dependencies
+      - name: Create missing Android files
         run: |
-          flutter clean
-          flutter pub get
+          # আপনার ফোল্ডারে থাকা AndroidManifest.xml মুছবে না, শুধু বাকি মিসিং ফাইলগুলো তৈরি করবে
+          flutter create --platforms=android --org com.example.swipefilecleaner .
 
-      - name: Force compileSdk 36 on app and plugins
+      - name: Force compileSdk 36 on app module
         run: |
           python3 -c '
           import pathlib, re
-
           for p in [pathlib.Path("android/app/build.gradle.kts"), pathlib.Path("android/app/build.gradle")]:
               if p.exists():
                   txt = p.read_text()
-                  txt = re.sub(r"compileSdk\s*=\s*.*", "compileSdk = 36", txt)
-                  txt = re.sub(r"compileSdkVersion\s+.*", "compileSdkVersion 36", txt)
-                  txt = re.sub(r"targetSdk\s*=\s*.*", "targetSdk = 36", txt)
-                  txt = re.sub(r"targetSdkVersion\s+.*", "targetSdkVersion 36", txt)
+                  txt = re.sub(r"compileSdk\s*=?\s*\d+", "compileSdk = 36", txt)
+                  txt = re.sub(r"compileSdkVersion\s*=?\s*\d+", "compileSdkVersion 36", txt)
+                  txt = re.sub(r"targetSdk\s*=?\s*\d+", "targetSdk = 36", txt)
+                  txt = re.sub(r"targetSdkVersion\s*=?\s*\d+", "targetSdkVersion 36", txt)
                   p.write_text(txt)
-
-          root_kts = pathlib.Path("android/build.gradle.kts")
-          if root_kts.exists():
-              snippet = """
-          gradle.projectsEvaluated {
-              rootProject.allprojects {
-                  val androidExt = extensions.findByName("android")
-                  if (androidExt != null) {
-                      try {
-                          androidExt.javaClass.getMethod("setCompileSdk", Int::class.javaObjectType).invoke(androidExt, 36)
-                      } catch (_: Exception) {
-                          try {
-                              androidExt.javaClass.getMethod("compileSdkVersion", Int::class.javaPrimitiveType).invoke(androidExt, 36)
-                          } catch (_: Exception) {}
-                      }
-                  }
-              }
-          }
-          """
-              if "projectsEvaluated" not in root_kts.read_text():
-                  root_kts.write_text(root_kts.read_text() + "\n" + snippet)
           '
 
-      - name: Apply custom AndroidManifest with All Files Access
+      - name: Flutter Pub Get
+        run: flutter pub get
+
+      - name: Patch file_picker compileSdk in pub-cache
         run: |
-          mkdir -p android/app/src/main
-          cat << 'EOF' > android/app/src/main/AndroidManifest.xml
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-              <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+          set -e
+          PICKER_DIR=$(find ~/.pub-cache -type d -path "*/file_picker-*" | head -n 1)
+          if [ -z "$PICKER_DIR" ]; then
+            echo "file_picker not found in pub-cache"
+            exit 1
+          fi
+          echo "Patching: $PICKER_DIR"
+          BUILD_FILE="$PICKER_DIR/android/build.gradle"
+          # force compileSdk to 36
+          sed -i 's/compileSdkVersion\s*[0-9]*/compileSdkVersion 36/g' "$BUILD_FILE"
+          sed -i 's/compileSdk\s*[0-9]*/compileSdk 36/g' "$BUILD_FILE"
+          echo "--- Result ---"
+          grep -n "compileSdk" "$BUILD_FILE"
 
-              <application
-                  android:label="Swipe File Cleaner"
-                  android:name="${applicationName}"
-                  android:icon="@mipmap/ic_launcher"
-                  android:requestLegacyExternalStorage="true">
-                  <activity
-                      android:name=".MainActivity"
-                      android:exported="true"
-                      android:launchMode="singleTop"
-                      android:taskAffinity=""
-                      android:theme="@style/LaunchTheme"
-                      android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
-                      android:hardwareAccelerated="true"
-                      android:windowSoftInputMode="adjustResize">
-                      <meta-data
-                        android:name="io.flutter.embedding.android.NormalTheme"
-                        android:resource="@style/NormalTheme"
-                        />
-                      <intent-filter>
-                          <action android:name="android.intent.action.MAIN"/>
-                          <category android:name="android.intent.category.LAUNCHER"/>
-                      </intent-filter>
-                  </activity>
-                  <meta-data
-                      android:name="flutterEmbedding"
-                      android:value="2" />
-              </application>
-          </manifest>
-          EOF
-
-      - name: Build release APK
+      - name: Build Release APK
         run: flutter build apk --release
 
-      - name: Upload APK artifact
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: swipe-file-cleaner-apk
+          name: app-release
           path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 7
