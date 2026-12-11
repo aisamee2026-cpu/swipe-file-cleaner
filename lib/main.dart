@@ -4,6 +4,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:mime/mime.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:open_filex/open_filex.dart'; // নতুন ইমপোর্ট
 
 void main() {
   runApp(const SwipeFileCleanerApp());
@@ -86,7 +87,6 @@ class _HomeScreenState extends State<HomeScreen> {
       Directory externalDir = Directory('/storage/emulated/0/');
 
       if (await externalDir.exists()) {
-        // নতুন সেফ স্ক্যানার কল করা হচ্ছে
         await _scanDirectorySafely(externalDir, allFiles);
       }
 
@@ -109,7 +109,6 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  // পারমিশন এরর হ্যান্ডেল করার নতুন ফাংশন
   Future<void> _scanDirectorySafely(Directory dir, List<File> allFiles) async {
     try {
       final List<FileSystemEntity> entities = await dir.list(followLinks: false).toList();
@@ -121,20 +120,15 @@ class _HomeScreenState extends State<HomeScreen> {
           }
         } else if (entity is Directory) {
           String path = entity.path.toLowerCase();
-          
-          // Android/data এবং Android/obb ফোল্ডার বাদ দেওয়া
           if (path.endsWith('/android') || 
               path.contains('/android/data') || 
               path.contains('/android/obb')) {
             continue; 
           }
-          
-          // সাব-ফোল্ডারে ঢোকা
           await _scanDirectorySafely(entity, allFiles);
         }
       }
     } catch (e) {
-      // পারমিশন না থাকলে এই ফোল্ডার স্কিপ করে চলে যাবে
       debugPrint("Skipping restricted folder: ${dir.path}");
     }
   }
@@ -145,7 +139,7 @@ class _HomeScreenState extends State<HomeScreen> {
       barrierDismissible: false,
       builder: (context) => AlertDialog(
         title: const Text('Permission Required'),
-        content: const Text('This app needs "All Files Access" permission.\n\nIf you cannot find the option, please check your phone settings under "Special App Access" or "Special Permissions".'),
+        content: const Text('This app needs "All Files Access" permission.'),
         actions: [
           TextButton(
             onPressed: () {
@@ -180,6 +174,22 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() {
       currentIndex++;
     });
+  }
+
+  // ফাইল ওপেন করার নতুন ফাংশন
+  Future<void> _openFile(File file) async {
+    try {
+      final result = await OpenFilex.open(file.path);
+      if (result.type != ResultType.done) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Could not open file: ${result.message}')),
+          );
+        }
+      }
+    } catch (e) {
+      debugPrint("Error opening file: $e");
+    }
   }
 
   Widget buildFilePreview(File file) {
@@ -358,6 +368,13 @@ class _HomeScreenState extends State<HomeScreen> {
                                           'Size: ${(randomFiles[currentIndex].lengthSync() / (1024 * 1024)).toStringAsFixed(2)} MB',
                                           style: const TextStyle(fontSize: 14, color: Colors.grey),
                                         ),
+                                        const SizedBox(height: 20),
+                                        // ফাইল ওপেন করার বাটন
+                                        OutlinedButton.icon(
+                                          onPressed: () => _openFile(randomFiles[currentIndex]),
+                                          icon: const Icon(Icons.open_in_new),
+                                          label: const Text('Open File'),
+                                        ),
                                       ],
                                     ),
                                   ),
@@ -476,6 +493,15 @@ class _KeptFilesScreenState extends State<KeptFilesScreen> {
                     );
                   },
                   child: ListTile(
+                    onTap: () {
+                      if (exists) {
+                        OpenFilex.open(file.path);
+                      } else {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('File not found!')),
+                        );
+                      }
+                    },
                     leading: exists ? buildFilePreview(file) : const Icon(Icons.error, color: Colors.grey),
                     title: Text(
                       p.basename(currentPaths[index]),
@@ -567,23 +593,33 @@ class _DeleteConfirmationScreenState extends State<DeleteConfirmationScreen> {
               itemCount: widget.filesToDelete.length,
               itemBuilder: (context, index) {
                 return CheckboxListTile(
-                  title: Text(
-                    widget.filesToDelete[index].path.split('/').last,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  subtitle: Text(
-                    widget.filesToDelete[index].path,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                  value: selected[index],
                   onChanged: (bool? value) {
                     setState(() {
                       selected[index] = value ?? false;
                     });
                   },
+                  title: InkWell(
+                    onTap: () {
+                      OpenFilex.open(widget.filesToDelete[index].path);
+                    },
+                    child: Text(
+                      widget.filesToDelete[index].path.split('/').last,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  subtitle: InkWell(
+                    onTap: () {
+                      OpenFilex.open(widget.filesToDelete[index].path);
+                    },
+                    child: Text(
+                      widget.filesToDelete[index].path,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ),
+                  value: selected[index],
                 );
               },
             ),
