@@ -4,7 +4,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:mime/mime.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:open_filex/open_filex.dart'; // নতুন ইমপোর্ট
+import 'package:open_filex/open_filex.dart';
 
 void main() {
   runApp(const SwipeFileCleanerApp());
@@ -176,7 +176,6 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
-  // ফাইল ওপেন করার নতুন ফাংশন
   Future<void> _openFile(File file) async {
     try {
       final result = await OpenFilex.open(file.path);
@@ -369,7 +368,6 @@ class _HomeScreenState extends State<HomeScreen> {
                                           style: const TextStyle(fontSize: 14, color: Colors.grey),
                                         ),
                                         const SizedBox(height: 20),
-                                        // ফাইল ওপেন করার বাটন
                                         OutlinedButton.icon(
                                           onPressed: () => _openFile(randomFiles[currentIndex]),
                                           icon: const Icon(Icons.open_in_new),
@@ -592,32 +590,54 @@ class _DeleteConfirmationScreenState extends State<DeleteConfirmationScreen> {
             child: ListView.builder(
               itemCount: widget.filesToDelete.length,
               itemBuilder: (context, index) {
+                final file = widget.filesToDelete[index];
+                final ext = p.extension(file.path).toLowerCase();
+                
+                // ছোট প্রিভিউ তৈরি করা (থাম্বনেইল)
+                Widget leadingWidget;
+                if (ext == '.jpg' || ext == '.jpeg' || ext == '.png' || ext == '.gif' || ext == '.webp') {
+                  leadingWidget = ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: Image.file(file, width: 45, height: 45, fit: BoxFit.cover, 
+                      errorBuilder: (c, e, s) => const Icon(Icons.broken_image, color: Colors.grey)),
+                  );
+                } else if (ext == '.mp4' || ext == '.mkv' || ext == '.avi') {
+                  leadingWidget = const Icon(Icons.video_file, size: 40, color: Colors.redAccent);
+                } else if (ext == '.mp3' || ext == '.wav') {
+                  leadingWidget = const Icon(Icons.audio_file, size: 40, color: Colors.orangeAccent);
+                } else if (ext == '.pdf') {
+                  leadingWidget = const Icon(Icons.picture_as_pdf, size: 40, color: Colors.red);
+                } else {
+                  leadingWidget = const Icon(Icons.insert_drive_file, size: 40, color: Colors.blue);
+                }
+
                 return CheckboxListTile(
                   onChanged: (bool? value) {
                     setState(() {
                       selected[index] = value ?? false;
                     });
                   },
+                  secondary: InkWell(
+                    onTap: () {
+                      OpenFilex.open(file.path);
+                    },
+                    child: leadingWidget,
+                  ),
                   title: InkWell(
                     onTap: () {
-                      OpenFilex.open(widget.filesToDelete[index].path);
+                      OpenFilex.open(file.path);
                     },
                     child: Text(
-                      widget.filesToDelete[index].path.split('/').last,
+                      file.path.split('/').last,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  subtitle: InkWell(
-                    onTap: () {
-                      OpenFilex.open(widget.filesToDelete[index].path);
-                    },
-                    child: Text(
-                      widget.filesToDelete[index].path,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 12),
-                    ),
+                  subtitle: Text(
+                    file.path,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12),
                   ),
                   value: selected[index],
                 );
