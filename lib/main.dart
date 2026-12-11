@@ -68,12 +68,15 @@ class _HomeScreenState extends State<HomeScreen> {
       isLoading = true;
     });
 
+    // All files access permission
     var status = await Permission.manageExternalStorage.status;
     if (!status.isGranted) {
       await Permission.manageExternalStorage.request();
+      // আবার চেক করা হচ্ছে পারমিশন দেওয়া হলো কিনা
+      status = await Permission.manageExternalStorage.status;
     }
 
-    if (await Permission.manageExternalStorage.isGranted) {
+    if (status.isGranted) {
       await loadRandomFiles();
     } else {
       setState(() {
@@ -124,7 +127,7 @@ class _HomeScreenState extends State<HomeScreen> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Permission Required'),
-        content: const Text('This app needs All Files Access permission to scan and delete files.'),
+        content: const Text('This app needs "All Files Access" permission to scan and delete files. Please enable it in settings.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
@@ -239,129 +242,143 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       body: isLoading
           ? const Center(child: CircularProgressIndicator())
-          : currentIndex >= randomFiles.length
+          : randomFiles.isEmpty
               ? Center(
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Text('All 20 files reviewed!', style: TextStyle(fontSize: 20)),
+                      const Text('No files found. Please check permissions.', style: TextStyle(fontSize: 16)),
                       const SizedBox(height: 20),
                       ElevatedButton(
-                        onPressed: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) => DeleteConfirmationScreen(
-                                filesToDelete: deleteList,
-                              ),
-                            ),
-                          );
-                        },
-                        child: Text('Review & Delete (${deleteList.length})'),
-                      ),
-                      const SizedBox(height: 10),
-                      ElevatedButton(
-                        onPressed: () => loadRandomFiles(),
-                        child: const Text('Load 20 More Files'),
+                        onPressed: () => requestPermissionsAndLoadFiles(),
+                        child: const Text('Reload Files'),
                       ),
                     ],
                   ),
                 )
-              : Column(
-                  children: [
-                    LinearProgressIndicator(
-                      value: (currentIndex + 1) / randomFiles.length,
-                      minHeight: 8,
-                    ),
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.all(16.0),
-                        child: Dismissible(
-                          key: Key(randomFiles[currentIndex].path),
-                          direction: DismissDirection.horizontal,
-                          background: Container(
-                            color: Colors.green,
-                            alignment: Alignment.centerLeft,
-                            padding: const EdgeInsets.only(left: 20),
-                            child: const Icon(Icons.bookmark_add, color: Colors.white, size: 40),
+              : currentIndex >= randomFiles.length
+                  ? Center(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Text('All files reviewed!', style: TextStyle(fontSize: 20)),
+                          const SizedBox(height: 20),
+                          ElevatedButton(
+                            onPressed: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (context) => DeleteConfirmationScreen(
+                                    filesToDelete: deleteList,
+                                  ),
+                                ),
+                              );
+                            },
+                            child: Text('Review & Delete (${deleteList.length})'),
                           ),
-                          secondaryBackground: Container(
-                            color: Colors.red,
-                            alignment: Alignment.centerRight,
-                            padding: const EdgeInsets.only(right: 20),
-                            child: const Icon(Icons.delete, color: Colors.white, size: 40),
+                          const SizedBox(height: 10),
+                          ElevatedButton(
+                            onPressed: () => loadRandomFiles(),
+                            child: const Text('Load 20 More Files'),
                           ),
-                          onDismissed: (direction) {
-                            if (direction == DismissDirection.endToStart) {
-                              handleAction('delete');
-                            } else {
-                              handleAction('keep');
-                            }
-                          },
-                          child: Card(
-                            elevation: 4,
-                            child: Center(
-                              child: Padding(
-                                padding: const EdgeInsets.all(20.0),
-                                child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    buildFilePreview(randomFiles[currentIndex]),
-                                    const SizedBox(height: 20),
-                                    Text(
-                                      randomFiles[currentIndex].path.split('/').last,
-                                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                                      textAlign: TextAlign.center,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
+                        ],
+                      ),
+                    )
+                  : Column(
+                      children: [
+                        LinearProgressIndicator(
+                          value: (currentIndex + 1) / randomFiles.length,
+                          minHeight: 8,
+                        ),
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.all(16.0),
+                            child: Dismissible(
+                              key: Key(randomFiles[currentIndex].path),
+                              direction: DismissDirection.horizontal,
+                              background: Container(
+                                color: Colors.green,
+                                alignment: Alignment.centerLeft,
+                                padding: const EdgeInsets.only(left: 20),
+                                child: const Icon(Icons.bookmark_add, color: Colors.white, size: 40),
+                              ),
+                              secondaryBackground: Container(
+                                color: Colors.red,
+                                alignment: Alignment.centerRight,
+                                padding: const EdgeInsets.only(right: 20),
+                                child: const Icon(Icons.delete, color: Colors.white, size: 40),
+                              ),
+                              onDismissed: (direction) {
+                                if (direction == DismissDirection.endToStart) {
+                                  handleAction('delete');
+                                } else {
+                                  handleAction('keep');
+                                }
+                              },
+                              child: Card(
+                                elevation: 4,
+                                child: Center(
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(20.0),
+                                    child: Column(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        buildFilePreview(randomFiles[currentIndex]),
+                                        const SizedBox(height: 20),
+                                        Text(
+                                          randomFiles[currentIndex].path.split('/').last,
+                                          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                                          textAlign: TextAlign.center,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                        const SizedBox(height: 10),
+                                        Text(
+                                          'Size: ${(randomFiles[currentIndex].lengthSync() / (1024 * 1024)).toStringAsFixed(2)} MB',
+                                          style: const TextStyle(fontSize: 14, color: Colors.grey),
+                                        ),
+                                      ],
                                     ),
-                                    const SizedBox(height: 10),
-                                    Text(
-                                      'Size: ${(randomFiles[currentIndex].lengthSync() / (1024 * 1024)).toStringAsFixed(2)} MB',
-                                      style: const TextStyle(fontSize: 14, color: Colors.grey),
-                                    ),
-                                  ],
+                                  ),
                                 ),
                               ),
                             ),
                           ),
                         ),
-                      ),
+                        Padding(
+                          padding: const EdgeInsets.all(16.0),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                            children: [
+                              FloatingActionButton(
+                                heroTag: 'keep',
+                                backgroundColor: Colors.green,
+                                onPressed: () => handleAction('keep'),
+                                child: const Icon(Icons.check, color: Colors.white),
+                              ),
+                              FloatingActionButton(
+                                heroTag: 'skip',
+                                backgroundColor: Colors.grey,
+                                onPressed: () => handleAction('skip'),
+                                child: const Icon(Icons.skip_next, color: Colors.white),
+                              ),
+                              FloatingActionButton(
+                                heroTag: 'delete',
+                                backgroundColor: Colors.red,
+                                onPressed: () => handleAction('delete'),
+                                child: const Icon(Icons.delete, color: Colors.white),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
-                    Padding(
-                      padding: const EdgeInsets.all(16.0),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                        children: [
-                          FloatingActionButton(
-                            heroTag: 'keep',
-                            backgroundColor: Colors.green,
-                            onPressed: () => handleAction('keep'),
-                            child: const Icon(Icons.check, color: Colors.white),
-                          ),
-                          FloatingActionButton(
-                            heroTag: 'skip',
-                            backgroundColor: Colors.grey,
-                            onPressed: () => handleAction('skip'),
-                            child: const Icon(Icons.skip_next, color: Colors.white),
-                          ),
-                          FloatingActionButton(
-                            heroTag: 'delete',
-                            backgroundColor: Colors.red,
-                            onPressed: () => handleAction('delete'),
-                            child: const Icon(Icons.delete, color: Colors.white),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
     );
   }
 }
 
 // ---------------------------------------------------------
-// Kept Files Screen (আলাদা সেকশন)
+// Kept Files Screen
 // ---------------------------------------------------------
 class KeptFilesScreen extends StatefulWidget {
   final List<String> keptPaths;
