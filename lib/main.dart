@@ -68,7 +68,6 @@ class _HomeScreenState extends State<HomeScreen> {
       isLoading = true;
     });
 
-    // সরাসরি All Files Access পারমিশন রিকোয়েস্ট
     var status = await Permission.manageExternalStorage.request();
 
     if (status.isGranted) {
@@ -77,7 +76,6 @@ class _HomeScreenState extends State<HomeScreen> {
       setState(() {
         isLoading = false;
       });
-      // পারমিশন না পেলে ডায়ালগ দেখাবে
       _showPermissionDialog();
     }
   }
@@ -85,24 +83,11 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> loadRandomFiles() async {
     try {
       List<File> allFiles = [];
-      // স্টোরেজ পাথ চেক
       Directory externalDir = Directory('/storage/emulated/0/');
 
       if (await externalDir.exists()) {
-  await for (FileSystemEntity entity in externalDir.list(recursive: true, followLinks: false)) {
-    if (entity is File) {
-      String path = entity.path.toLowerCase();
-      
-      // Android/data এবং Android/obb ফোল্ডার পুরোপুরি বাদ দেওয়া হচ্ছে
-      if (path.contains('/android/data/') || path.contains('/android/obb/')) {
-        continue; 
-      }
-
-      if (!keptFiles.contains(entity.path)) {
-        allFiles.add(entity);
-      }
-    }
-  }
+        // নতুন সেফ স্ক্যানার কল করা হচ্ছে
+        await _scanDirectorySafely(externalDir, allFiles);
       }
 
       allFiles.shuffle();
@@ -116,12 +101,41 @@ class _HomeScreenState extends State<HomeScreen> {
         isLoading = false;
       });
       debugPrint("File loading error: $e");
-      // এরর হলে স্ক্রিনে দেখাবে
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Error reading files: $e')),
         );
       }
+    }
+  }
+
+  // পারমিশন এরর হ্যান্ডেল করার নতুন ফাংশন
+  Future<void> _scanDirectorySafely(Directory dir, List<File> allFiles) async {
+    try {
+      final List<FileSystemEntity> entities = await dir.list(followLinks: false).toList();
+      
+      for (var entity in entities) {
+        if (entity is File) {
+          if (!keptFiles.contains(entity.path)) {
+            allFiles.add(entity);
+          }
+        } else if (entity is Directory) {
+          String path = entity.path.toLowerCase();
+          
+          // Android/data এবং Android/obb ফোল্ডার বাদ দেওয়া
+          if (path.endsWith('/android') || 
+              path.contains('/android/data') || 
+              path.contains('/android/obb')) {
+            continue; 
+          }
+          
+          // সাব-ফোল্ডারে ঢোকা
+          await _scanDirectorySafely(entity, allFiles);
+        }
+      }
+    } catch (e) {
+      // পারমিশন না থাকলে এই ফোল্ডার স্কিপ করে চলে যাবে
+      debugPrint("Skipping restricted folder: ${dir.path}");
     }
   }
 
@@ -136,14 +150,14 @@ class _HomeScreenState extends State<HomeScreen> {
           TextButton(
             onPressed: () {
               Navigator.pop(context);
-              openAppSettings(); // অ্যাপ সেটিংসে নিয়ে যাবে
+              openAppSettings();
             },
             child: const Text('Open Settings'),
           ),
           TextButton(
             onPressed: () {
               Navigator.pop(context);
-              requestPermissionsAndLoadFiles(); // আবার ট্রাই করবে
+              requestPermissionsAndLoadFiles();
             },
             child: const Text('Retry'),
           ),
@@ -160,7 +174,7 @@ class _HomeScreenState extends State<HomeScreen> {
     } else if (action == 'keep') {
       _saveKeptFile(currentFile.path);
     } else if (action == 'skip') {
-      // Skip করলে কিছুই সেভ হবে না
+      // Skip
     }
 
     setState(() {
@@ -385,7 +399,7 @@ class _HomeScreenState extends State<HomeScreen> {
 }
 
 // ---------------------------------------------------------
-// Kept Files Screen (আলাদা সেকশন)
+// Kept Files Screen
 // ---------------------------------------------------------
 class KeptFilesScreen extends StatefulWidget {
   final List<String> keptPaths;
