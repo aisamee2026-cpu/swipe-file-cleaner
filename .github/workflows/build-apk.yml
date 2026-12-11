@@ -18,6 +18,11 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
+      - name: Generate Keystore
+        run: |
+          mkdir -p android/app
+          keytool -genkey -v -keystore android/app/release.keystore -storepass password123 -alias upload -keypass password123 -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Swipe File Cleaner, OU=Dev, O=Example, L=City, S=State, C=BD"
+
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
         with:
@@ -48,6 +53,37 @@ jobs:
                   p.write_text(txt)
           '
 
+      - name: Setup Signing Config
+        run: |
+          python3 -c '
+          import pathlib
+          gradle_file = pathlib.Path("android/app/build.gradle.kts")
+          if not gradle_file.exists():
+              gradle_file = pathlib.Path("android/app/build.gradle")
+          
+          if gradle_file.exists():
+              txt = gradle_file.read_text()
+              signing_block = """
+              android {
+                  signingConfigs {
+                      create("release") {
+                          storeFile = file("release.keystore")
+                          storePassword = "password123"
+                          keyAlias = "upload"
+                          keyPassword = "password123"
+                      }
+                  }
+                  buildTypes {
+                      getByName("release") {
+                          signingConfig = signingConfigs.getByName("release")
+                      }
+                  }
+              """
+              if "signingConfigs" not in txt:
+                  txt = txt.replace("android {", signing_block, 1)
+                  gradle_file.write_text(txt)
+          '
+
       - name: Inject Permissions to AndroidManifest
         run: |
           python3 -c '
@@ -55,7 +91,6 @@ jobs:
           manifest_path = pathlib.Path("android/app/src/main/AndroidManifest.xml")
           if manifest_path.exists():
               txt = manifest_path.read_text()
-              # যদি MANAGE_EXTERNAL_STORAGE না থাকে, তবে যোগ করবে
               if "MANAGE_EXTERNAL_STORAGE" not in txt:
                   txt = txt.replace("<application", """<uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
                   <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
