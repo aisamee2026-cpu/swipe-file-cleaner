@@ -89,19 +89,20 @@ class _HomeScreenState extends State<HomeScreen> {
       Directory externalDir = Directory('/storage/emulated/0/');
 
       if (await externalDir.exists()) {
-        await for (FileSystemEntity entity in externalDir.list(recursive: true, followLinks: false)) {
-          if (entity is File) {
-            String path = entity.path.toLowerCase();
-            // সিস্টেম ফোল্ডার বাদ দেওয়া
-            if (!path.contains('/android/') &&
-                !path.contains('/data/') &&
-                !path.contains('/obb/')) {
-              if (!keptFiles.contains(entity.path)) {
-                allFiles.add(entity);
-              }
-            }
-          }
-        }
+  await for (FileSystemEntity entity in externalDir.list(recursive: true, followLinks: false)) {
+    if (entity is File) {
+      String path = entity.path.toLowerCase();
+      
+      // Android/data এবং Android/obb ফোল্ডার পুরোপুরি বাদ দেওয়া হচ্ছে
+      if (path.contains('/android/data/') || path.contains('/android/obb/')) {
+        continue; 
+      }
+
+      if (!keptFiles.contains(entity.path)) {
+        allFiles.add(entity);
+      }
+    }
+  }
       }
 
       allFiles.shuffle();
