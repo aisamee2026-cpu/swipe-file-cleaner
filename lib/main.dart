@@ -1,7 +1,9 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:mime/mime.dart';
+import 'package:path/path.dart' as p;
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   runApp(const SwipeFileCleanerApp());
@@ -35,20 +37,37 @@ class _HomeScreenState extends State<HomeScreen> {
   List<File> deleteList = [];
   bool isLoading = false;
   int currentIndex = 0;
+  
+  Set<String> keptFiles = {};
+  SharedPreferences? prefs;
 
   @override
   void initState() {
     super.initState();
+    _initPrefsAndLoad();
+  }
+
+  Future<void> _initPrefsAndLoad() async {
+    prefs = await SharedPreferences.getInstance();
+    keptFiles = (prefs?.getStringList('kept_files') ?? []).toSet();
     requestPermissionsAndLoadFiles();
   }
 
-  // পারমিশন চাওয়া এবং ফাইল লোড করা
+  Future<void> _saveKeptFile(String path) async {
+    keptFiles.add(path);
+    await prefs?.setStringList('kept_files', keptFiles.toList());
+  }
+
+  Future<void> _removeKeptFile(String path) async {
+    keptFiles.remove(path);
+    await prefs?.setStringList('kept_files', keptFiles.toList());
+  }
+
   Future<void> requestPermissionsAndLoadFiles() async {
     setState(() {
       isLoading = true;
     });
 
-    // অ্যান্ড্রয়েড ১১+ এর জন্য All Files Access পারমিশন
     var status = await Permission.manageExternalStorage.status;
     if (!status.isGranted) {
       await Permission.manageExternalStorage.request();
@@ -57,7 +76,6 @@ class _HomeScreenState extends State<HomeScreen> {
     if (await Permission.manageExternalStorage.isGranted) {
       await loadRandomFiles();
     } else {
-      // যদি পারমিশন না পায়, তবে file_picker দিয়ে ফোল্ডার সিলেক্ট করতে বলবে
       setState(() {
         isLoading = false;
       });
@@ -65,33 +83,29 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  // ফোনের স্টোরেজ থেকে ২০টা র‍্যান্ডম ফাইল বের করা
   Future<void> loadRandomFiles() async {
     try {
-      // এখানে সরাসরি স্টোরেজ স্ক্যান করার জন্য path_provider বা সরাসরি ফোল্ডার লিস্ট ব্যবহার করা যায়
-      // তবে ফাইলগুলো ফিল্টার করার জন্য নিচের লজিক ব্যবহার করা হলো:
       List<File> allFiles = [];
-      
-      // সিস্টেম ফোল্ডার বাদে অন্যান্য ফোল্ডার চেক করা (যেমন: Download, DCIM)
-      // সরাসরি ExternalStorageDirectory এক্সেস করা হচ্ছে
       Directory externalDir = Directory('/storage/emulated/0/');
+
       if (await externalDir.exists()) {
-        // বড় ফাইল বা নির্দিষ্ট ফোল্ডার ফিল্টার করা
-        // আপাতত পুরো ফোনের ফাইল স্ক্যান করা হচ্ছে (রিকার্সিভলি)
         await for (FileSystemEntity entity in externalDir.list(recursive: true, followLinks: false)) {
           if (entity is File) {
-            // সিস্টেম ফোল্ডার বাদ দেওয়া হচ্ছে
             String path = entity.path.toLowerCase();
-            if (!path.contains('/android/') && 
-                !path.contains('/data/') && 
+            // সিস্টেম ফোল্ডার বাদ দেওয়া
+            if (!path.contains('/android/') &&
+                !path.contains('/data/') &&
                 !path.contains('/obb/')) {
-              allFiles.add(entity);
+              // Keep করা ফাইল বাদ দেওয়া
+              if (!keptFiles.contains(entity.path)) {
+                allFiles.add(entity);
+              }
             }
           }
         }
       }
 
-      allFiles.shuffle(); // র‍্যান্ডমলি সাজানো
+      allFiles.shuffle();
       setState(() {
         randomFiles = allFiles.take(20).toList();
         currentIndex = 0;
@@ -105,7 +119,6 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  // পারমিশন না পেলে ডায়ালগ দেখানো
   void _showPermissionDialog() {
     showDialog(
       context: context,
@@ -129,14 +142,52 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // সোয়াইপ করার লজিক
-  void onSwipe(bool isDelete) {
-    if (isDelete) {
-      deleteList.add(randomFiles[currentIndex]);
+  void handleAction(String action) {
+    File currentFile = randomFiles[currentIndex];
+
+    if (action == 'delete') {
+      deleteList.add(currentFile);
+    } else if (action == 'keep') {
+      _saveKeptFile(currentFile.path);
+    } else if (action == 'skip') {
+      // Skip করলে কিছুই সেভ হবে না
     }
+
     setState(() {
       currentIndex++;
     });
+  }
+
+  Widget buildFilePreview(File file) {
+    String ext = p.extension(file.path).toLowerCase();
+    String mimeType = lookupMimeType(file.path) ?? '';
+
+    if (mimeType.startsWith('image/') && (ext == '.jpg' || ext == '.jpeg' || ext == '.png' || ext == '.gif' || ext == '.webp')) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: Image.file(
+          file,
+          fit: BoxFit.contain,
+          errorBuilder: (context, error, stackTrace) {
+            return const Icon(Icons.broken_image, size: 80, color: Colors.grey);
+          },
+        ),
+      );
+    } else if (mimeType.startsWith('video/') || ext == '.mp4' || ext == '.mkv' || ext == '.avi') {
+      return const Icon(Icons.video_file, size: 80, color: Colors.redAccent);
+    } else if (mimeType.startsWith('audio/') || ext == '.mp3' || ext == '.wav') {
+      return const Icon(Icons.audio_file, size: 80, color: Colors.orangeAccent);
+    } else if (mimeType == 'application/pdf' || ext == '.pdf') {
+      return const Icon(Icons.picture_as_pdf, size: 80, color: Colors.red);
+    } else if (ext == '.zip' || ext == '.rar' || ext == '.7z') {
+      return const Icon(Icons.folder_zip, size: 80, color: Colors.brown);
+    } else if (mimeType.startsWith('text/') || ext == '.txt') {
+      return const Icon(Icons.text_snippet, size: 80, color: Colors.blueGrey);
+    } else if (ext == '.apk') {
+      return const Icon(Icons.android, size: 80, color: Colors.green);
+    } else {
+      return const Icon(Icons.insert_drive_file, size: 80, color: Colors.blue);
+    }
   }
 
   @override
@@ -145,6 +196,24 @@ class _HomeScreenState extends State<HomeScreen> {
       appBar: AppBar(
         title: const Text('Swipe File Cleaner'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.folder_special, color: Colors.blue),
+            tooltip: 'Kept Files',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => KeptFilesScreen(
+                    keptPaths: keptFiles.toList(),
+                    onRemove: (path) async {
+                      await _removeKeptFile(path);
+                      setState(() {}); 
+                    },
+                  ),
+                ),
+              ).then((_) => loadRandomFiles());
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.delete_forever, color: Colors.red),
             onPressed: () {
@@ -157,8 +226,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
                 ).then((_) {
-                  // ফিরে এলে আবার নতুন ফাইল লোড করবে
-                  requestPermissionsAndLoadFiles();
+                  loadRandomFiles();
                 });
               } else {
                 ScaffoldMessenger.of(context).showSnackBar(
@@ -176,7 +244,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Text('All files reviewed!', style: TextStyle(fontSize: 20)),
+                      const Text('All 20 files reviewed!', style: TextStyle(fontSize: 20)),
                       const SizedBox(height: 20),
                       ElevatedButton(
                         onPressed: () {
@@ -190,6 +258,11 @@ class _HomeScreenState extends State<HomeScreen> {
                           );
                         },
                         child: Text('Review & Delete (${deleteList.length})'),
+                      ),
+                      const SizedBox(height: 10),
+                      ElevatedButton(
+                        onPressed: () => loadRandomFiles(),
+                        child: const Text('Load 20 More Files'),
                       ),
                     ],
                   ),
@@ -220,9 +293,9 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                           onDismissed: (direction) {
                             if (direction == DismissDirection.endToStart) {
-                              onSwipe(true); // ডিলিট
+                              handleAction('delete');
                             } else {
-                              onSwipe(false); // রাখা
+                              handleAction('keep');
                             }
                           },
                           child: Card(
@@ -233,18 +306,19 @@ class _HomeScreenState extends State<HomeScreen> {
                                 child: Column(
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
-                                    const Icon(Icons.insert_drive_file, size: 80, color: Colors.blue),
+                                    buildFilePreview(randomFiles[currentIndex]),
                                     const SizedBox(height: 20),
                                     Text(
                                       randomFiles[currentIndex].path.split('/').last,
-                                      style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                                       textAlign: TextAlign.center,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
                                     ),
                                     const SizedBox(height: 10),
                                     Text(
-                                      randomFiles[currentIndex].path,
-                                      style: const TextStyle(fontSize: 12, color: Colors.grey),
-                                      textAlign: TextAlign.center,
+                                      'Size: ${(randomFiles[currentIndex].lengthSync() / (1024 * 1024)).toStringAsFixed(2)} MB',
+                                      style: const TextStyle(fontSize: 14, color: Colors.grey),
                                     ),
                                   ],
                                 ),
@@ -259,15 +333,23 @@ class _HomeScreenState extends State<HomeScreen> {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                         children: [
-                          IconButton(
-                            iconSize: 50,
-                            icon: const Icon(Icons.close, color: Colors.green),
-                            onPressed: () => onSwipe(false),
+                          FloatingActionButton(
+                            heroTag: 'keep',
+                            backgroundColor: Colors.green,
+                            onPressed: () => handleAction('keep'),
+                            child: const Icon(Icons.check, color: Colors.white),
                           ),
-                          IconButton(
-                            iconSize: 50,
-                            icon: const Icon(Icons.delete, color: Colors.red),
-                            onPressed: () => onSwipe(true),
+                          FloatingActionButton(
+                            heroTag: 'skip',
+                            backgroundColor: Colors.grey,
+                            onPressed: () => handleAction('skip'),
+                            child: const Icon(Icons.skip_next, color: Colors.white),
+                          ),
+                          FloatingActionButton(
+                            heroTag: 'delete',
+                            backgroundColor: Colors.red,
+                            onPressed: () => handleAction('delete'),
+                            child: const Icon(Icons.delete, color: Colors.white),
                           ),
                         ],
                       ),
@@ -278,7 +360,120 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-// ডিলিট কনফার্মেশন স্ক্রিন (এখানে আনসিলেক্ট করা যাবে)
+// ---------------------------------------------------------
+// Kept Files Screen (আলাদা সেকশন)
+// ---------------------------------------------------------
+class KeptFilesScreen extends StatefulWidget {
+  final List<String> keptPaths;
+  final Function(String) onRemove;
+
+  const KeptFilesScreen({super.key, required this.keptPaths, required this.onRemove});
+
+  @override
+  State<KeptFilesScreen> createState() => _KeptFilesScreenState();
+}
+
+class _KeptFilesScreenState extends State<KeptFilesScreen> {
+  late List<String> currentPaths;
+
+  @override
+  void initState() {
+    super.initState();
+    currentPaths = List.from(widget.keptPaths);
+  }
+
+  Widget buildFilePreview(File file) {
+    String ext = p.extension(file.path).toLowerCase();
+    if (ext == '.jpg' || ext == '.jpeg' || ext == '.png' || ext == '.gif' || ext == '.webp') {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: Image.file(file, width: 50, height: 50, fit: BoxFit.cover, errorBuilder: (c, e, s) => const Icon(Icons.broken_image)),
+      );
+    } else if (ext == '.mp4' || ext == '.mkv' || ext == '.avi') {
+      return const Icon(Icons.video_file, size: 40, color: Colors.redAccent);
+    } else if (ext == '.mp3' || ext == '.wav') {
+      return const Icon(Icons.audio_file, size: 40, color: Colors.orangeAccent);
+    } else if (ext == '.pdf') {
+      return const Icon(Icons.picture_as_pdf, size: 40, color: Colors.red);
+    } else {
+      return const Icon(Icons.insert_drive_file, size: 40, color: Colors.blue);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Kept Files')),
+      body: currentPaths.isEmpty
+          ? const Center(child: Text('No kept files yet.'))
+          : ListView.builder(
+              itemCount: currentPaths.length,
+              itemBuilder: (context, index) {
+                File file = File(currentPaths[index]);
+                bool exists = file.existsSync();
+
+                return Dismissible(
+                  key: Key(currentPaths[index]),
+                  background: Container(
+                    color: Colors.red,
+                    alignment: Alignment.centerRight,
+                    padding: const EdgeInsets.only(right: 20),
+                    child: const Icon(Icons.delete, color: Colors.white),
+                  ),
+                  direction: DismissDirection.endToStart,
+                  onDismissed: (direction) {
+                    if (exists) {
+                      try {
+                        file.deleteSync();
+                      } catch (e) {
+                        debugPrint("Error deleting file: $e");
+                      }
+                    }
+                    widget.onRemove(currentPaths[index]);
+                    setState(() {
+                      currentPaths.removeAt(index);
+                    });
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('File deleted from device!')),
+                    );
+                  },
+                  child: ListTile(
+                    leading: exists ? buildFilePreview(file) : const Icon(Icons.error, color: Colors.grey),
+                    title: Text(
+                      p.basename(currentPaths[index]),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    subtitle: Text(
+                      exists ? currentPaths[index] : 'File not found',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 10),
+                    ),
+                    trailing: IconButton(
+                      icon: const Icon(Icons.undo, color: Colors.blue),
+                      tooltip: 'Un-keep',
+                      onPressed: () {
+                        widget.onRemove(currentPaths[index]);
+                        setState(() {
+                          currentPaths.removeAt(index);
+                        });
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('File moved back to Swipe List.')),
+                        );
+                      },
+                    ),
+                  ),
+                );
+              },
+            ),
+    );
+  }
+}
+
+// ---------------------------------------------------------
+// Delete Confirmation Screen
+// ---------------------------------------------------------
 class DeleteConfirmationScreen extends StatefulWidget {
   final List<File> filesToDelete;
   const DeleteConfirmationScreen({super.key, required this.filesToDelete});
@@ -319,9 +514,7 @@ class _DeleteConfirmationScreenState extends State<DeleteConfirmationScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Confirm Deletion'),
-      ),
+      appBar: AppBar(title: const Text('Confirm Deletion')),
       body: Column(
         children: [
           const Padding(
