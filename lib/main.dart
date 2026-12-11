@@ -68,13 +68,8 @@ class _HomeScreenState extends State<HomeScreen> {
       isLoading = true;
     });
 
-    // All files access permission
-    var status = await Permission.manageExternalStorage.status;
-    if (!status.isGranted) {
-      await Permission.manageExternalStorage.request();
-      // আবার চেক করা হচ্ছে পারমিশন দেওয়া হলো কিনা
-      status = await Permission.manageExternalStorage.status;
-    }
+    // সরাসরি All Files Access পারমিশন রিকোয়েস্ট করা
+    var status = await Permission.manageExternalStorage.request();
 
     if (status.isGranted) {
       await loadRandomFiles();
@@ -82,6 +77,7 @@ class _HomeScreenState extends State<HomeScreen> {
       setState(() {
         isLoading = false;
       });
+      // যদি পারমিশন না থাকে, তবে ডায়ালগ দেখাবে
       _showPermissionDialog();
     }
   }
@@ -125,17 +121,22 @@ class _HomeScreenState extends State<HomeScreen> {
   void _showPermissionDialog() {
     showDialog(
       context: context,
+      barrierDismissible: false,
       builder: (context) => AlertDialog(
         title: const Text('Permission Required'),
-        content: const Text('This app needs "All Files Access" permission to scan and delete files. Please enable it in settings.'),
+        content: const Text('This app needs "All Files Access" permission to scan and delete files. Please enable it in the settings.'),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
+            onPressed: () {
+              Navigator.pop(context);
+              requestPermissionsAndLoadFiles(); // আবার চেষ্টা করবে
+            },
+            child: const Text('Try Again'),
           ),
           TextButton(
-            onPressed: () {
-              openAppSettings();
+            onPressed: () async {
+              // অ্যান্ড্রয়েড সেটিংসে সরাসরি All Files Access পেজ ওপেন হবে
+              await openAppSettings();
               Navigator.pop(context);
             },
             child: const Text('Open Settings'),
