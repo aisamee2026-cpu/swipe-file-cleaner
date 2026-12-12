@@ -362,6 +362,15 @@ class _HomeScreenState extends State<HomeScreen> {
                                           maxLines: 2,
                                           overflow: TextOverflow.ellipsis,
                                         ),
+                                        const SizedBox(height: 5),
+                                        // এখানে ফাইলের লোকেশন যোগ করা হলো
+                                        Text(
+                                          randomFiles[currentIndex].parent.path,
+                                          style: const TextStyle(fontSize: 12, color: Colors.grey, fontStyle: FontStyle.italic),
+                                          textAlign: TextAlign.center,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
                                         const SizedBox(height: 10),
                                         Text(
                                           'Size: ${(randomFiles[currentIndex].lengthSync() / (1024 * 1024)).toStringAsFixed(2)} MB',
