@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'whatsapp_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:mime/mime.dart';
@@ -38,7 +39,7 @@ class _HomeScreenState extends State<HomeScreen> {
   List<File> deleteList = [];
   bool isLoading = false;
   int currentIndex = 0;
-  
+
   Set<String> keptFiles = {};
   SharedPreferences? prefs;
 
@@ -111,8 +112,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _scanDirectorySafely(Directory dir, List<File> allFiles) async {
     try {
-      final List<FileSystemEntity> entities = await dir.list(followLinks: false).toList();
-      
+      final List<FileSystemEntity> entities =
+          await dir.list(followLinks: false).toList();
+
       for (var entity in entities) {
         if (entity is File) {
           if (!keptFiles.contains(entity.path)) {
@@ -120,10 +122,10 @@ class _HomeScreenState extends State<HomeScreen> {
           }
         } else if (entity is Directory) {
           String path = entity.path.toLowerCase();
-          if (path.endsWith('/android') || 
-              path.contains('/android/data') || 
+          if (path.endsWith('/android') ||
+              path.contains('/android/data') ||
               path.contains('/android/obb')) {
-            continue; 
+            continue;
           }
           await _scanDirectorySafely(entity, allFiles);
         }
@@ -195,7 +197,12 @@ class _HomeScreenState extends State<HomeScreen> {
     String ext = p.extension(file.path).toLowerCase();
     String mimeType = lookupMimeType(file.path) ?? '';
 
-    if (mimeType.startsWith('image/') && (ext == '.jpg' || ext == '.jpeg' || ext == '.png' || ext == '.gif' || ext == '.webp')) {
+    if (mimeType.startsWith('image/') &&
+        (ext == '.jpg' ||
+            ext == '.jpeg' ||
+            ext == '.png' ||
+            ext == '.gif' ||
+            ext == '.webp')) {
       return ClipRRect(
         borderRadius: BorderRadius.circular(12),
         child: Image.file(
@@ -206,9 +213,14 @@ class _HomeScreenState extends State<HomeScreen> {
           },
         ),
       );
-    } else if (mimeType.startsWith('video/') || ext == '.mp4' || ext == '.mkv' || ext == '.avi') {
+    } else if (mimeType.startsWith('video/') ||
+        ext == '.mp4' ||
+        ext == '.mkv' ||
+        ext == '.avi') {
       return const Icon(Icons.video_file, size: 80, color: Colors.redAccent);
-    } else if (mimeType.startsWith('audio/') || ext == '.mp3' || ext == '.wav') {
+    } else if (mimeType.startsWith('audio/') ||
+        ext == '.mp3' ||
+        ext == '.wav') {
       return const Icon(Icons.audio_file, size: 80, color: Colors.orangeAccent);
     } else if (mimeType == 'application/pdf' || ext == '.pdf') {
       return const Icon(Icons.picture_as_pdf, size: 80, color: Colors.red);
@@ -230,6 +242,18 @@ class _HomeScreenState extends State<HomeScreen> {
         title: const Text('Swipe File Cleaner'),
         actions: [
           IconButton(
+            icon: const Icon(Icons.chat, color: Colors.green),
+            tooltip: 'WhatsApp Cleaner',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const WhatsAppScreen(),
+                ),
+              );
+            },
+          ),
+          IconButton(
             icon: const Icon(Icons.folder_special, color: Colors.blue),
             tooltip: 'Kept Files',
             onPressed: () {
@@ -240,7 +264,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     keptPaths: keptFiles.toList(),
                     onRemove: (path) async {
                       await _removeKeptFile(path);
-                      setState(() {}); 
+                      setState(() {});
                     },
                   ),
                 ),
@@ -263,7 +287,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 });
               } else {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('No files selected for deletion.')),
+                  const SnackBar(
+                      content: Text('No files selected for deletion.')),
                 );
               }
             },
@@ -277,7 +302,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Text('No files found or permission denied.', style: TextStyle(fontSize: 16)),
+                      const Text(
+                        'No files found or permission denied.',
+                        style: TextStyle(fontSize: 16),
+                      ),
                       const SizedBox(height: 20),
                       ElevatedButton(
                         onPressed: () => requestPermissionsAndLoadFiles(),
@@ -291,20 +319,23 @@ class _HomeScreenState extends State<HomeScreen> {
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          const Text('All files reviewed!', style: TextStyle(fontSize: 20)),
+                          const Text('All files reviewed!',
+                              style: TextStyle(fontSize: 20)),
                           const SizedBox(height: 20),
                           ElevatedButton(
                             onPressed: () {
                               Navigator.push(
                                 context,
                                 MaterialPageRoute(
-                                  builder: (context) => DeleteConfirmationScreen(
+                                  builder: (context) =>
+                                      DeleteConfirmationScreen(
                                     filesToDelete: deleteList,
                                   ),
                                 ),
                               );
                             },
-                            child: Text('Review & Delete (${deleteList.length})'),
+                            child: Text(
+                                'Review & Delete (${deleteList.length})'),
                           ),
                           const SizedBox(height: 10),
                           ElevatedButton(
@@ -330,13 +361,15 @@ class _HomeScreenState extends State<HomeScreen> {
                                 color: Colors.green,
                                 alignment: Alignment.centerLeft,
                                 padding: const EdgeInsets.only(left: 20),
-                                child: const Icon(Icons.bookmark_add, color: Colors.white, size: 40),
+                                child: const Icon(Icons.bookmark_add,
+                                    color: Colors.white, size: 40),
                               ),
                               secondaryBackground: Container(
                                 color: Colors.red,
                                 alignment: Alignment.centerRight,
                                 padding: const EdgeInsets.only(right: 20),
-                                child: const Icon(Icons.delete, color: Colors.white, size: 40),
+                                child: const Icon(Icons.delete,
+                                    color: Colors.white, size: 40),
                               ),
                               onDismissed: (direction) {
                                 if (direction == DismissDirection.endToStart) {
@@ -351,22 +384,33 @@ class _HomeScreenState extends State<HomeScreen> {
                                   child: Padding(
                                     padding: const EdgeInsets.all(20.0),
                                     child: Column(
-                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
                                       children: [
-                                        buildFilePreview(randomFiles[currentIndex]),
+                                        buildFilePreview(
+                                            randomFiles[currentIndex]),
                                         const SizedBox(height: 20),
                                         Text(
-                                          randomFiles[currentIndex].path.split('/').last,
-                                          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                                          randomFiles[currentIndex]
+                                              .path
+                                              .split('/')
+                                              .last,
+                                          style: const TextStyle(
+                                              fontSize: 18,
+                                              fontWeight: FontWeight.bold),
                                           textAlign: TextAlign.center,
                                           maxLines: 2,
                                           overflow: TextOverflow.ellipsis,
                                         ),
                                         const SizedBox(height: 5),
-                                        // এখানে ফাইলের লোকেশন যোগ করা হলো
                                         Text(
-                                          randomFiles[currentIndex].parent.path,
-                                          style: const TextStyle(fontSize: 12, color: Colors.grey, fontStyle: FontStyle.italic),
+                                          randomFiles[currentIndex]
+                                              .parent
+                                              .path,
+                                          style: const TextStyle(
+                                              fontSize: 12,
+                                              color: Colors.grey,
+                                              fontStyle: FontStyle.italic),
                                           textAlign: TextAlign.center,
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
@@ -374,11 +418,14 @@ class _HomeScreenState extends State<HomeScreen> {
                                         const SizedBox(height: 10),
                                         Text(
                                           'Size: ${(randomFiles[currentIndex].lengthSync() / (1024 * 1024)).toStringAsFixed(2)} MB',
-                                          style: const TextStyle(fontSize: 14, color: Colors.grey),
+                                          style: const TextStyle(
+                                              fontSize: 14,
+                                              color: Colors.grey),
                                         ),
                                         const SizedBox(height: 20),
                                         OutlinedButton.icon(
-                                          onPressed: () => _openFile(randomFiles[currentIndex]),
+                                          onPressed: () => _openFile(
+                                              randomFiles[currentIndex]),
                                           icon: const Icon(Icons.open_in_new),
                                           label: const Text('Open File'),
                                         ),
@@ -399,19 +446,22 @@ class _HomeScreenState extends State<HomeScreen> {
                                 heroTag: 'keep',
                                 backgroundColor: Colors.green,
                                 onPressed: () => handleAction('keep'),
-                                child: const Icon(Icons.check, color: Colors.white),
+                                child: const Icon(Icons.check,
+                                    color: Colors.white),
                               ),
                               FloatingActionButton(
                                 heroTag: 'skip',
                                 backgroundColor: Colors.grey,
                                 onPressed: () => handleAction('skip'),
-                                child: const Icon(Icons.skip_next, color: Colors.white),
+                                child: const Icon(Icons.skip_next,
+                                    color: Colors.white),
                               ),
                               FloatingActionButton(
                                 heroTag: 'delete',
                                 backgroundColor: Colors.red,
                                 onPressed: () => handleAction('delete'),
-                                child: const Icon(Icons.delete, color: Colors.white),
+                                child: const Icon(Icons.delete,
+                                    color: Colors.white),
                               ),
                             ],
                           ),
@@ -429,7 +479,8 @@ class KeptFilesScreen extends StatefulWidget {
   final List<String> keptPaths;
   final Function(String) onRemove;
 
-  const KeptFilesScreen({super.key, required this.keptPaths, required this.onRemove});
+  const KeptFilesScreen(
+      {super.key, required this.keptPaths, required this.onRemove});
 
   @override
   State<KeptFilesScreen> createState() => _KeptFilesScreenState();
@@ -446,15 +497,25 @@ class _KeptFilesScreenState extends State<KeptFilesScreen> {
 
   Widget buildFilePreview(File file) {
     String ext = p.extension(file.path).toLowerCase();
-    if (ext == '.jpg' || ext == '.jpeg' || ext == '.png' || ext == '.gif' || ext == '.webp') {
+    if (ext == '.jpg' ||
+        ext == '.jpeg' ||
+        ext == '.png' ||
+        ext == '.gif' ||
+        ext == '.webp') {
       return ClipRRect(
         borderRadius: BorderRadius.circular(8),
-        child: Image.file(file, width: 50, height: 50, fit: BoxFit.cover, errorBuilder: (c, e, s) => const Icon(Icons.broken_image)),
+        child: Image.file(file,
+            width: 50,
+            height: 50,
+            fit: BoxFit.cover,
+            errorBuilder: (c, e, s) =>
+                const Icon(Icons.broken_image)),
       );
     } else if (ext == '.mp4' || ext == '.mkv' || ext == '.avi') {
       return const Icon(Icons.video_file, size: 40, color: Colors.redAccent);
     } else if (ext == '.mp3' || ext == '.wav') {
-      return const Icon(Icons.audio_file, size: 40, color: Colors.orangeAccent);
+      return const Icon(Icons.audio_file,
+          size: 40, color: Colors.orangeAccent);
     } else if (ext == '.pdf') {
       return const Icon(Icons.picture_as_pdf, size: 40, color: Colors.red);
     } else {
@@ -496,7 +557,8 @@ class _KeptFilesScreenState extends State<KeptFilesScreen> {
                       currentPaths.removeAt(index);
                     });
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('File deleted from device!')),
+                      const SnackBar(
+                          content: Text('File deleted from device!')),
                     );
                   },
                   child: ListTile(
@@ -509,7 +571,9 @@ class _KeptFilesScreenState extends State<KeptFilesScreen> {
                         );
                       }
                     },
-                    leading: exists ? buildFilePreview(file) : const Icon(Icons.error, color: Colors.grey),
+                    leading: exists
+                        ? buildFilePreview(file)
+                        : const Icon(Icons.error, color: Colors.grey),
                     title: Text(
                       p.basename(currentPaths[index]),
                       maxLines: 1,
@@ -530,7 +594,9 @@ class _KeptFilesScreenState extends State<KeptFilesScreen> {
                           currentPaths.removeAt(index);
                         });
                         ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('File moved back to Swipe List.')),
+                          const SnackBar(
+                              content:
+                                  Text('File moved back to Swipe List.')),
                         );
                       },
                     ),
@@ -547,13 +613,16 @@ class _KeptFilesScreenState extends State<KeptFilesScreen> {
 // ---------------------------------------------------------
 class DeleteConfirmationScreen extends StatefulWidget {
   final List<File> filesToDelete;
-  const DeleteConfirmationScreen({super.key, required this.filesToDelete});
+  const DeleteConfirmationScreen(
+      {super.key, required this.filesToDelete});
 
   @override
-  State<DeleteConfirmationScreen> createState() => _DeleteConfirmationScreenState();
+  State<DeleteConfirmationScreen> createState() =>
+      _DeleteConfirmationScreenState();
 }
 
-class _DeleteConfirmationScreenState extends State<DeleteConfirmationScreen> {
+class _DeleteConfirmationScreenState
+    extends State<DeleteConfirmationScreen> {
   late List<bool> selected;
 
   @override
@@ -570,13 +639,15 @@ class _DeleteConfirmationScreenState extends State<DeleteConfirmationScreen> {
           await widget.filesToDelete[i].delete();
           deletedCount++;
         } catch (e) {
-          debugPrint("Could not delete: ${widget.filesToDelete[i].path}");
+          debugPrint(
+              "Could not delete: ${widget.filesToDelete[i].path}");
         }
       }
     }
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$deletedCount files deleted successfully!')),
+        SnackBar(
+            content: Text('$deletedCount files deleted successfully!')),
       );
       Navigator.pop(context);
     }
@@ -592,7 +663,8 @@ class _DeleteConfirmationScreenState extends State<DeleteConfirmationScreen> {
             padding: EdgeInsets.all(16.0),
             child: Text(
               'Uncheck any file you want to keep.',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              style:
+                  TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
             ),
           ),
           Expanded(
@@ -601,23 +673,37 @@ class _DeleteConfirmationScreenState extends State<DeleteConfirmationScreen> {
               itemBuilder: (context, index) {
                 final file = widget.filesToDelete[index];
                 final ext = p.extension(file.path).toLowerCase();
-                
-                // ছোট প্রিভিউ তৈরি করা (থাম্বনেইল)
+
                 Widget leadingWidget;
-                if (ext == '.jpg' || ext == '.jpeg' || ext == '.png' || ext == '.gif' || ext == '.webp') {
+                if (ext == '.jpg' ||
+                    ext == '.jpeg' ||
+                    ext == '.png' ||
+                    ext == '.gif' ||
+                    ext == '.webp') {
                   leadingWidget = ClipRRect(
                     borderRadius: BorderRadius.circular(8),
-                    child: Image.file(file, width: 45, height: 45, fit: BoxFit.cover, 
-                      errorBuilder: (c, e, s) => const Icon(Icons.broken_image, color: Colors.grey)),
+                    child: Image.file(file,
+                        width: 45,
+                        height: 45,
+                        fit: BoxFit.cover,
+                        errorBuilder: (c, e, s) => const Icon(
+                            Icons.broken_image,
+                            color: Colors.grey)),
                   );
-                } else if (ext == '.mp4' || ext == '.mkv' || ext == '.avi') {
-                  leadingWidget = const Icon(Icons.video_file, size: 40, color: Colors.redAccent);
+                } else if (ext == '.mp4' ||
+                    ext == '.mkv' ||
+                    ext == '.avi') {
+                  leadingWidget = const Icon(Icons.video_file,
+                      size: 40, color: Colors.redAccent);
                 } else if (ext == '.mp3' || ext == '.wav') {
-                  leadingWidget = const Icon(Icons.audio_file, size: 40, color: Colors.orangeAccent);
+                  leadingWidget = const Icon(Icons.audio_file,
+                      size: 40, color: Colors.orangeAccent);
                 } else if (ext == '.pdf') {
-                  leadingWidget = const Icon(Icons.picture_as_pdf, size: 40, color: Colors.red);
+                  leadingWidget = const Icon(Icons.picture_as_pdf,
+                      size: 40, color: Colors.red);
                 } else {
-                  leadingWidget = const Icon(Icons.insert_drive_file, size: 40, color: Colors.blue);
+                  leadingWidget = const Icon(Icons.insert_drive_file,
+                      size: 40, color: Colors.blue);
                 }
 
                 return CheckboxListTile(
@@ -659,7 +745,8 @@ class _DeleteConfirmationScreenState extends State<DeleteConfirmationScreen> {
               width: double.infinity,
               height: 50,
               child: ElevatedButton(
-                style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+                style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.red),
                 onPressed: deleteFiles,
                 child: const Text(
                   'Delete Selected Files',
