@@ -11,6 +11,56 @@ void main() {
   runApp(const SwipeFileCleanerApp());
 }
 
+// ---------------------------------------------------------
+// Deletion Stats Helper
+// ---------------------------------------------------------
+class DeletionStats {
+  static String formatBytes(int bytes) {
+    if (bytes <= 0) return '0.00 MB';
+    double mb = bytes / (1024 * 1024);
+    if (mb < 0.01) {
+      double kb = bytes / 1024;
+      return '${kb.toStringAsFixed(1)} KB (${mb.toStringAsFixed(3)} MB)';
+    }
+    return '${mb.toStringAsFixed(2)} MB';
+  }
+
+  static String todayKey() {
+    final now = DateTime.now();
+    return '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+  }
+
+  static String weekKey() {
+    final now = DateTime.now();
+    final monday = now.subtract(Duration(days: now.weekday - 1));
+    return '${monday.year}-${monday.month.toString().padLeft(2, '0')}-${monday.day.toString().padLeft(2, '0')}';
+  }
+
+  static Future<void> recordDeletion(int bytes) async {
+    if (bytes <= 0) return;
+    final prefs = await SharedPreferences.getInstance();
+
+    final int total = prefs.getInt('total_deleted_bytes') ?? 0;
+    final int today = prefs.getInt('day_deleted_bytes_${todayKey()}') ?? 0;
+    final int week = prefs.getInt('week_deleted_bytes_${weekKey()}') ?? 0;
+
+    await prefs.setInt('total_deleted_bytes', total + bytes);
+    await prefs.setInt('last_session_deleted_bytes', bytes);
+    await prefs.setInt('day_deleted_bytes_${todayKey()}', today + bytes);
+    await prefs.setInt('week_deleted_bytes_${weekKey()}', week + bytes);
+  }
+
+  static Future<Map<String, int>> getStats() async {
+    final prefs = await SharedPreferences.getInstance();
+    return {
+      'last': prefs.getInt('last_session_deleted_bytes') ?? 0,
+      'today': prefs.getInt('day_deleted_bytes_${todayKey()}') ?? 0,
+      'week': prefs.getInt('week_deleted_bytes_${weekKey()}') ?? 0,
+      'total': prefs.getInt('total_deleted_bytes') ?? 0,
+    };
+  }
+}
+
 class SwipeFileCleanerApp extends StatelessWidget {
   const SwipeFileCleanerApp({super.key});
 
@@ -242,6 +292,18 @@ class _HomeScreenState extends State<HomeScreen> {
         title: const Text('Swipe File Cleaner'),
         actions: [
           IconButton(
+            icon: const Icon(Icons.bar_chart, color: Colors.purple),
+            tooltip: 'Deletion Stats',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const StatsScreen(),
+                ),
+              );
+            },
+          ),
+          IconButton(
             icon: const Icon(Icons.chat, color: Colors.green),
             tooltip: 'WhatsApp Cleaner',
             onPressed: () {
@@ -283,6 +345,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
                 ).then((_) {
+                  deleteList.clear();
                   loadRandomFiles();
                 });
               } else {
@@ -332,7 +395,10 @@ class _HomeScreenState extends State<HomeScreen> {
                                     filesToDelete: deleteList,
                                   ),
                                 ),
-                              );
+                              ).then((_) {
+                                deleteList.clear();
+                                loadRandomFiles();
+                              });
                             },
                             child: Text(
                                 'Review & Delete (${deleteList.length})'),
@@ -473,6 +539,109 @@ class _HomeScreenState extends State<HomeScreen> {
 }
 
 // ---------------------------------------------------------
+// Deletion Stats Screen
+// ---------------------------------------------------------
+class StatsScreen extends StatefulWidget {
+  const StatsScreen({super.key});
+
+  @override
+  State<StatsScreen> createState() => _StatsScreenState();
+}
+
+class _StatsScreenState extends State<StatsScreen> {
+  Map<String, int> stats = {'last': 0, 'today': 0, 'week': 0, 'total': 0};
+  bool loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadStats();
+  }
+
+  Future<void> _loadStats() async {
+    setState(() => loading = true);
+    final data = await DeletionStats.getStats();
+    setState(() {
+      stats = data;
+      loading = false;
+    });
+  }
+
+  Widget _statTile({
+    required IconData icon,
+    required Color color,
+    required String title,
+    required int bytes,
+  }) {
+    return Card(
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: ListTile(
+        leading: CircleAvatar(
+          backgroundColor: color.withOpacity(0.15),
+          child: Icon(icon, color: color),
+        ),
+        title: Text(title,
+            style: const TextStyle(fontWeight: FontWeight.bold)),
+        trailing: Text(
+          DeletionStats.formatBytes(bytes),
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+            color: color,
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Deletion Statistics'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh),
+            onPressed: _loadStats,
+          ),
+        ],
+      ),
+      body: loading
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              children: [
+                _statTile(
+                  icon: Icons.history,
+                  color: Colors.blue,
+                  title: 'সর্বশেষ ডিলিট',
+                  bytes: stats['last'] ?? 0,
+                ),
+                _statTile(
+                  icon: Icons.today,
+                  color: Colors.green,
+                  title: 'আজ ডিলিট হয়েছে',
+                  bytes: stats['today'] ?? 0,
+                ),
+                _statTile(
+                  icon: Icons.date_range,
+                  color: Colors.orange,
+                  title: 'এই সপ্তাহে ডিলিট হয়েছে',
+                  bytes: stats['week'] ?? 0,
+                ),
+                _statTile(
+                  icon: Icons.storage,
+                  color: Colors.red,
+                  title: 'এ পর্যন্ত মোট ডিলিট হয়েছে',
+                  bytes: stats['total'] ?? 0,
+                ),
+              ],
+            ),
+    );
+  }
+}
+
+// ---------------------------------------------------------
 // Kept Files Screen
 // ---------------------------------------------------------
 class KeptFilesScreen extends StatefulWidget {
@@ -508,8 +677,7 @@ class _KeptFilesScreenState extends State<KeptFilesScreen> {
             width: 50,
             height: 50,
             fit: BoxFit.cover,
-            errorBuilder: (c, e, s) =>
-                const Icon(Icons.broken_image)),
+            errorBuilder: (c, e, s) => const Icon(Icons.broken_image)),
       );
     } else if (ext == '.mp4' || ext == '.mkv' || ext == '.avi') {
       return const Icon(Icons.video_file, size: 40, color: Colors.redAccent);
@@ -631,23 +799,45 @@ class _DeleteConfirmationScreenState
     selected = List.filled(widget.filesToDelete.length, true);
   }
 
-  void deleteFiles() async {
-    int deletedCount = 0;
+  int get totalSelectedBytes {
+    int total = 0;
     for (int i = 0; i < widget.filesToDelete.length; i++) {
       if (selected[i]) {
         try {
+          total += widget.filesToDelete[i].lengthSync();
+        } catch (_) {}
+      }
+    }
+    return total;
+  }
+
+  void deleteFiles() async {
+    int deletedCount = 0;
+    int deletedBytes = 0;
+
+    for (int i = 0; i < widget.filesToDelete.length; i++) {
+      if (selected[i]) {
+        try {
+          final int fileSize = widget.filesToDelete[i].lengthSync();
           await widget.filesToDelete[i].delete();
           deletedCount++;
+          deletedBytes += fileSize;
         } catch (e) {
-          debugPrint(
-              "Could not delete: ${widget.filesToDelete[i].path}");
+          debugPrint("Could not delete: ${widget.filesToDelete[i].path}");
         }
       }
     }
+
+    if (deletedBytes > 0) {
+      await DeletionStats.recordDeletion(deletedBytes);
+    }
+
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-            content: Text('$deletedCount files deleted successfully!')),
+          content: Text(
+              '$deletedCount files deleted (${DeletionStats.formatBytes(deletedBytes)})!'),
+        ),
       );
       Navigator.pop(context);
     }
@@ -655,16 +845,30 @@ class _DeleteConfirmationScreenState
 
   @override
   Widget build(BuildContext context) {
+    final int selectedSize = totalSelectedBytes;
+
     return Scaffold(
       appBar: AppBar(title: const Text('Confirm Deletion')),
       body: Column(
         children: [
-          const Padding(
-            padding: EdgeInsets.all(16.0),
-            child: Text(
-              'Uncheck any file you want to keep.',
-              style:
-                  TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          Padding(
+            padding: const EdgeInsets.all(16.0),
+            child: Column(
+              children: [
+                const Text(
+                  'Uncheck any file you want to keep.',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Selected size: ${DeletionStats.formatBytes(selectedSize)}',
+                  style: const TextStyle(
+                    fontSize: 15,
+                    color: Colors.red,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
             ),
           ),
           Expanded(
@@ -748,9 +952,9 @@ class _DeleteConfirmationScreenState
                 style: ElevatedButton.styleFrom(
                     backgroundColor: Colors.red),
                 onPressed: deleteFiles,
-                child: const Text(
-                  'Delete Selected Files',
-                  style: TextStyle(fontSize: 18, color: Colors.white),
+                child: Text(
+                  'Delete Selected (${DeletionStats.formatBytes(selectedSize)})',
+                  style: const TextStyle(fontSize: 16, color: Colors.white),
                 ),
               ),
             ),
