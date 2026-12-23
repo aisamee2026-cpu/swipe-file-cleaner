@@ -12,9 +12,18 @@ void main() {
 }
 
 // ---------------------------------------------------------
-// Deletion Stats Helper
+// Deletion Stats Helper (With Restore, Backup & Reset)
 // ---------------------------------------------------------
 class DeletionStats {
+  static const String backupPath =
+      '/storage/emulated/0/Download/swipe_cleaner_stats_backup.txt';
+
+  // আপনার স্ক্রিনশট থেকে নেওয়া বর্তমান হিসাব (শুধু প্রথমবার রিস্টোরের জন্য)
+  static const int _initialLast = 4687134;    // 4.47 MB
+  static const int _initialToday = 93678174;  // 89.33 MB
+  static const int _initialWeek = 432801577;  // 412.71 MB
+  static const int _initialTotal = 432801577; // 412.71 MB
+
   static String formatBytes(int bytes) {
     if (bytes <= 0) return '0.00 MB';
     double mb = bytes / (1024 * 1024);
@@ -36,8 +45,59 @@ class DeletionStats {
     return '${monday.year}-${monday.month.toString().padLeft(2, '0')}-${monday.day.toString().padLeft(2, '0')}';
   }
 
+  static Future<void> initAndRestore() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+
+      if (!(prefs.getBool('stats_restored_v2') ?? false)) {
+        if ((prefs.getInt('total_deleted_bytes') ?? 0) == 0) {
+          await prefs.setInt('last_session_deleted_bytes', _initialLast);
+          await prefs.setInt('day_deleted_bytes_${todayKey()}', _initialToday);
+          await prefs.setInt('week_deleted_bytes_${weekKey()}', _initialWeek);
+          await prefs.setInt('total_deleted_bytes', _initialTotal);
+        }
+        await prefs.setBool('stats_restored_v2', true);
+      }
+
+      final backupFile = File(backupPath);
+      if (await backupFile.exists()) {
+        final content = await backupFile.readAsString();
+        final lines = content.split('\n');
+        if (lines.length >= 4) {
+          final bTotal = int.tryParse(lines[0].trim()) ?? 0;
+          final bLast = int.tryParse(lines[1].trim()) ?? 0;
+          final bToday = int.tryParse(lines[2].trim()) ?? 0;
+          final bWeek = int.tryParse(lines[3].trim()) ?? 0;
+          final currentTotal = prefs.getInt('total_deleted_bytes') ?? 0;
+          if (bTotal > currentTotal) {
+            await prefs.setInt('total_deleted_bytes', bTotal);
+            await prefs.setInt('last_session_deleted_bytes', bLast);
+            await prefs.setInt('day_deleted_bytes_${todayKey()}', bToday);
+            await prefs.setInt('week_deleted_bytes_${weekKey()}', bWeek);
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('Stats restore error: $e');
+    }
+  }
+
+  static Future<void> _saveBackup(SharedPreferences prefs) async {
+    try {
+      final total = prefs.getInt('total_deleted_bytes') ?? 0;
+      final last = prefs.getInt('last_session_deleted_bytes') ?? 0;
+      final today = prefs.getInt('day_deleted_bytes_${todayKey()}') ?? 0;
+      final week = prefs.getInt('week_deleted_bytes_${weekKey()}') ?? 0;
+      final file = File(backupPath);
+      await file.writeAsString('$total\n$last\n$today\n$week');
+    } catch (e) {
+      debugPrint('Stats backup error: $e');
+    }
+  }
+
   static Future<void> recordDeletion(int bytes) async {
     if (bytes <= 0) return;
+    await initAndRestore();
     final prefs = await SharedPreferences.getInstance();
 
     final int total = prefs.getInt('total_deleted_bytes') ?? 0;
@@ -48,9 +108,29 @@ class DeletionStats {
     await prefs.setInt('last_session_deleted_bytes', bytes);
     await prefs.setInt('day_deleted_bytes_${todayKey()}', today + bytes);
     await prefs.setInt('week_deleted_bytes_${weekKey()}', week + bytes);
+    await _saveBackup(prefs);
+  }
+
+  static Future<void> resetStats() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt('total_deleted_bytes', 0);
+    await prefs.setInt('last_session_deleted_bytes', 0);
+    await prefs.setInt('day_deleted_bytes_${todayKey()}', 0);
+    await prefs.setInt('week_deleted_bytes_${weekKey()}', 0);
+    await prefs.setBool('stats_restored_v2', true);
+
+    try {
+      final file = File(backupPath);
+      if (await file.exists()) {
+        await file.delete();
+      }
+    } catch (e) {
+      debugPrint('Backup delete error: $e');
+    }
   }
 
   static Future<Map<String, int>> getStats() async {
+    await initAndRestore();
     final prefs = await SharedPreferences.getInstance();
     return {
       'last': prefs.getInt('last_session_deleted_bytes') ?? 0,
@@ -102,6 +182,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _initPrefsAndLoad() async {
     prefs = await SharedPreferences.getInstance();
     keptFiles = (prefs?.getStringList('kept_files') ?? []).toSet();
+    await DeletionStats.initAndRestore();
     requestPermissionsAndLoadFiles();
   }
 
@@ -167,6 +248,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
       for (var entity in entities) {
         if (entity is File) {
+          if (entity.path == DeletionStats.backupPath) continue;
           if (!keptFiles.contains(entity.path)) {
             allFiles.add(entity);
           }
@@ -539,7 +621,7 @@ class _HomeScreenState extends State<HomeScreen> {
 }
 
 // ---------------------------------------------------------
-// Deletion Stats Screen
+// Deletion Stats Screen (With Reset Button)
 // ---------------------------------------------------------
 class StatsScreen extends StatefulWidget {
   const StatsScreen({super.key});
@@ -565,6 +647,39 @@ class _StatsScreenState extends State<StatsScreen> {
       stats = data;
       loading = false;
     });
+  }
+
+  Future<void> _confirmReset() async {
+    final bool? result = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('স্ট্যাট রিসেট করবেন?'),
+        content: const Text(
+          'আপনি কি নিশ্চিত যে সব ডিলিট হিসাব (আজ, সপ্তাহ, মোট) শূন্য করে দিতে চান? এটি ফিরিয়ে আনা যাবে না।',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('বাতিল'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            child: const Text('রিসেট করুন'),
+          ),
+        ],
+      ),
+    );
+
+    if (result == true) {
+      await DeletionStats.resetStats();
+      await _loadStats();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('সব স্ট্যাট শূন্য করা হয়েছে!')),
+        );
+      }
+    }
   }
 
   Widget _statTile({
@@ -601,6 +716,11 @@ class _StatsScreenState extends State<StatsScreen> {
         title: const Text('Deletion Statistics'),
         actions: [
           IconButton(
+            icon: const Icon(Icons.restart_alt, color: Colors.red),
+            tooltip: 'Reset Stats',
+            onPressed: _confirmReset,
+          ),
+          IconButton(
             icon: const Icon(Icons.refresh),
             onPressed: _loadStats,
           ),
@@ -632,7 +752,7 @@ class _StatsScreenState extends State<StatsScreen> {
                 _statTile(
                   icon: Icons.storage,
                   color: Colors.red,
-                  title: 'এ পর্যন্ত মোট ডিলেট হয়েছে',
+                  title: 'এ পর্যন্ত মোট ডিলিট হয়েছে',
                   bytes: stats['total'] ?? 0,
                 ),
               ],
