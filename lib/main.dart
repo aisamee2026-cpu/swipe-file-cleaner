@@ -632,7 +632,7 @@ class _StatsScreenState extends State<StatsScreen> {
                 _statTile(
                   icon: Icons.storage,
                   color: Colors.red,
-                  title: 'এ পর্যন্ত মোট ডিলিট হয়েছে',
+                  title: 'এ পর্যন্ত মোট ডিলেট হয়েছে',
                   bytes: stats['total'] ?? 0,
                 ),
               ],
@@ -642,7 +642,7 @@ class _StatsScreenState extends State<StatsScreen> {
 }
 
 // ---------------------------------------------------------
-// Kept Files Screen
+// Kept Files Screen (With Confirmation Dialog)
 // ---------------------------------------------------------
 class KeptFilesScreen extends StatefulWidget {
   final List<String> keptPaths;
@@ -691,6 +691,30 @@ class _KeptFilesScreenState extends State<KeptFilesScreen> {
     }
   }
 
+  Future<bool> _confirmDelete(String path) async {
+    final bool? result = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('ফাইল মুছে ফেলবেন?'),
+        content: Text(
+          'আপনি কি নিশ্চিত যে "${p.basename(path)}" ফাইলটি ফোন থেকে স্থায়ীভাবে মুছে ফেলতে চান?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('বাতিল'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            child: const Text('মুছে ফেলুন'),
+          ),
+        ],
+      ),
+    );
+    return result ?? false;
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -712,22 +736,41 @@ class _KeptFilesScreenState extends State<KeptFilesScreen> {
                     child: const Icon(Icons.delete, color: Colors.white),
                   ),
                   direction: DismissDirection.endToStart,
-                  onDismissed: (direction) {
+                  confirmDismiss: (direction) async {
+                    return await _confirmDelete(currentPaths[index]);
+                  },
+                  onDismissed: (direction) async {
+                    int deletedBytes = 0;
                     if (exists) {
                       try {
+                        deletedBytes = file.lengthSync();
                         file.deleteSync();
                       } catch (e) {
                         debugPrint("Error deleting file: $e");
+                        deletedBytes = 0;
                       }
                     }
+
+                    if (deletedBytes > 0) {
+                      await DeletionStats.recordDeletion(deletedBytes);
+                    }
+
                     widget.onRemove(currentPaths[index]);
                     setState(() {
                       currentPaths.removeAt(index);
                     });
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                          content: Text('File deleted from device!')),
-                    );
+
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            exists
+                                ? 'ফাইল ডিলিট হয়েছে (${DeletionStats.formatBytes(deletedBytes)})!'
+                                : 'ফাইল পাওয়া যায়নি, তালিকা থেকে বাদ দেওয়া হয়েছে।',
+                          ),
+                        ),
+                      );
+                    }
                   },
                   child: ListTile(
                     onTap: () {
